@@ -4,6 +4,11 @@
 // it's shown once, in a "toaster updated" box (what came in since the version last opened); the
 // help keeps the last few versions' at its top.
 export const NEWS = [
+  { version: '0.5.12', items: [
+    { act: 'export', text: "the rebuilt song's drums sit closer to the record's: a hat is cut from where its own hit starts, not from the kick's tail before it, soft hits play softer, and kicks that were only the bass leaking into the drums are left out" },
+    { act: 'export', text: "the rebuilt song has most of its top end back (it was 1 to 5 dB down from 4 to 10 kHz), and a bass note rings on longer" },
+    { act: 'mini', text: "the mini player's cover fills its square in the half look (Shift+C), and play rests unfilled so the cover is what you look at" },
+  ] },
   { version: '0.5.11', items: [
     { act: 'strudel', text: "in the app, O plays the song rebuilt from its own sounds: it rebuilds it first if you haven't pressed X (about half a minute), then opens it at strudel.cc. On a Mac it opens in Chrome or Edge, because Safari stays silent. Shift+O opens the live code" },
     { act: 'export', text: "X saves one folder per song: rebuilt.wav and the rebuilt code at its top, the MIDI file and the sketch in a notes subfolder" },
