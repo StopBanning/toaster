@@ -53,6 +53,12 @@ test('its colours are the theme\'s: the frame, the gap and the faint ring are to
   assert.match(css, /#library\.lib-half \.lib-glyphs\.in \{ opacity: \.2; \}/);
 });
 
+test('in the mini player the half look\'s photo fills its square with a faint line round it, and play rests unfilled (Colin, Nov 28: "the album art should be more of a star of the show when it\'s a mini")', () => {
+  assert.match(css, /body\.mini #library\.lib-half \.lib-bigcover img \{ width: 100%; border-radius: 0; outline: 1px solid var\(--faint\); box-shadow: none; \}/);
+  assert.match(css, /body\.mini\.library-open #player \.pl-play:not\(:hover\):not\(:focus-visible\) \{ background: transparent; color: var\(--accent\); \}/, 'filled again under the pointer or keyboard focus');
+  assert.match(css, /\n  #library\.lib-half \.lib-bigcover img \{ width: 72%;[^}]*outline: 1px solid var\(--fg\)/, 'the big window keeps its framed photo');
+});
+
 test('Spotify home, with nothing open or under the cursor, shows the song playing whatever the panel last followed (Colin, Nov 15: "no album art")', () => {
   assert.match(panel, /\|\| \(!coll && !song && host\.playing\(\)\.art\) \|\| null;/);
 });
