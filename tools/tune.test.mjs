@@ -185,9 +185,18 @@ test('the splitter\'s arithmetic (stems.js): the rate doubled and halved keeps t
   const y = up2(x), back = down2(y);
   assert.equal(y.length, 4410); assert.equal(back.length, 2205);
   assert.deepEqual([y[0], y[2], y[4]], [x[0], x[1], x[2]], 'every other sample is the recording\'s own');
-  assert.ok(Math.abs(y[1] - (x[0] + x[1]) / 2) < 1e-7);
-  let worst = 0; for (let i = 0; i < 2204; i++) worst = Math.max(worst, Math.abs(back[i] - x[i]));
-  assert.ok(worst < 0.02, 'a 220 Hz tone comes back within 2%: ' + worst);
+  assert.ok(Math.abs(y[1001] - Math.sin(2 * Math.PI * 220 * 500.5 / 22050)) < 1e-3, 'the sample between is where the tone is (a half-band filter, not the neighbours\' mean)');
+  let worst = 0; for (let i = 20; i < 2185; i++) worst = Math.max(worst, Math.abs(back[i] - x[i]));
+  assert.ok(worst < 0.002, 'a 220 Hz tone comes back within 0.2%: ' + worst);
+  // the top end: the first version ("3/4 itself and 1/4 the next") lost 2.7 dB at 6.3 kHz and 4.2 at 8 kHz; the half-band filter keeps them to the old rate's own limit's edge
+  const level = (f) => {
+    const t = Float32Array.from({ length: 8820 }, (_, i) => Math.sin(2 * Math.PI * f * i / 22050)), b = down2(up2(t));
+    let s = 0, s0 = 0; for (let i = 200; i < 8600; i++) { s += b[i] ** 2; s0 += t[i] ** 2; }
+    return 10 * Math.log10(s / s0);
+  };
+  for (const f of [1000, 3150, 6300, 8000]) assert.ok(Math.abs(level(f)) < 0.1, `${f} Hz comes back at its own level: ${level(f).toFixed(2)} dB`);
+  assert.ok(level(10000) > -4 && level(10000) < -1, 'and 10 kHz, near the limit, is half down at most: ' + level(10000).toFixed(2));
+  assert.ok(Math.abs(up2(new Float32Array(100).fill(1))[51] - 1) < 2e-3 && Math.abs(up2(new Float32Array(100).fill(1))[50] - 1) < 1e-9, 'a steady level stays itself');
   const SEG = 343980, stride = Math.floor(SEG * 0.75), lap = SEG - stride;
   assert.deepEqual(segmentStarts(1000, SEG), [0], 'a stretch shorter than a segment is one segment');
   const total = 30 * 44100, starts = segmentStarts(total, SEG);

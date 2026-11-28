@@ -102,8 +102,9 @@ export function peaks(fl, fps, rel, { gap = 0.07, k = 1.4 } = {}) {
   }
   return out;
 }
-// the waveform's own start near a detected hit: where it first reaches a third of its local peak
-export function attack(x, sr, t) {
+// the waveform's own start near a detected hit: where it first reaches a third of its local peak. This is the rule the hits were grouped by, and
+// it stays that way (so a song's groups and hit counts do not move with it): see attack() for the start a hit's sound is cut from.
+const legacyAttack = (x, sr, t) => {
   const a = Math.max(0, Math.floor((t - 0.03) * sr)), b = Math.min(x.length, Math.floor((t + 0.03) * sr)), w = Math.max(1, Math.round(32 * sr / 44100));
   if (b <= a) return t;
   const e = new Float64Array(b - a);
@@ -113,6 +114,32 @@ export function attack(x, sr, t) {
   for (const v of sm) max = Math.max(max, v);
   if (!(max > 0)) return t;
   for (let i = 0; i < sm.length; i++) if (sm[i] > max / 3) return (a + i) / sr;
+  return t;
+};
+// The start a hit's sound is cut from, measured against what was there just before it. A hat or an open hat sitting in a kick's tail is already over
+// a third of its own window's peak when the window opens, and the rule above gave it the window's first sample, 30 ms early (Around the World's
+// open hat and hat, Nov 27: each cut from the song began with the kick's tail, and the tail played again on every off-beat). So here the start is
+// the first point that rises a third of the way from the floor (the lowest level in the window before its peak) up to that peak; a sound that lives
+// over a few kHz (`hf`: a hat, a snare, a clap) is measured on what is over about 3 kHz (the second difference of the waveform), where a kick's
+// tail is not; a window with no clear rise over its floor keeps the detector's own time.
+export function attack(x, sr, t, { hf = false } = {}) {
+  const a = Math.max(2, Math.floor((t - 0.03) * sr)), b = Math.min(x.length, Math.floor((t + (hf ? 0.06 : 0.03)) * sr)), w = Math.max(1, Math.round(32 * sr / 44100));   // (a hat's rise can last past the detector's time: its window reaches 60 ms on)
+  if (b <= a) return t;
+  const e = new Float64Array(b - a);
+  for (let i = a; i < b; i++) e[i - a] = Math.abs(hf ? x[i] - 2 * x[i - 1] + x[i - 2] : x[i]);
+  const sm = runningMean(e, w);
+  let max = 0;
+  for (const v of sm) max = Math.max(max, v);
+  if (!(max > 0)) return t;
+  // the steepest rise over 2 ms, by the ratio of the level after to the level before (a quiet hit beside a loud one still has its own rise)
+  const k = Math.max(1, Math.round(0.002 * sr)), lg = Float64Array.from(sm, (v) => Math.log(v + 1e-2 * max));
+  let at = -1, top = Math.log(1.5);
+  for (let i = 0; i + k < lg.length; i++) if (lg[i + k] - lg[i] > top) { top = lg[i + k] - lg[i]; at = i; }
+  if (at < 0) return t;   // (no clear rise)
+  let foot = at; while (foot > 0 && sm[foot - 1] < sm[foot]) foot--;
+  let peak = 0; for (let i = at; i < sm.length; i++) peak = Math.max(peak, sm[i]);   // (an open hat's rise lasts 15 ms and more)
+  const level = sm[foot] + (peak - sm[foot]) / 3;
+  for (let i = foot; i < sm.length; i++) if (sm[i] > level) return (a + i) / sr;
   return t;
 }
 
@@ -174,12 +201,24 @@ function kmeans(X, k, it = 60) {
   }
   return { L, C, d2 };
 }
+// The levels the drum hits are sorted by, against their sound's usual (the median of its hits): under LOW a hit is left out, under SOFT it goes on a
+// quieter line, and a sound whose cut peaks under SILENT of the loudest one is dropped. A kick has no soft hits to speak of (a machine's kick is one
+// level; what comes under it is the bass leaking into the drums part, and it clusters at 0.36 to 0.41 of the usual in Around the World, against 0.57 and
+// over for the real ones), so its LOW is higher. A sound whose hits are all over the place (the middle half of them not within a factor of two of
+// the usual) has no usual level and is left as it was. And the same leak, when the clustering gave it a group of its own (Around the World, a run in
+// three: 8 hits, 24% of the loudest kick, a kick on the 16th after the beat in six bars): a kick-like sound that is under LEAK_SHARE of all the drum hits
+// and whose cut peaks under LEAK_PEAK of the loudest kick's is not a kick. (Starting values, tuned on Around the World, Toxic, Blinding Lights, What Is
+// Love, Call On Me.)
+export const LOW = 0.25, LOW_KICK = 0.45, SOFT = 0.6, SILENT = 0.03, LEAK_SHARE = 0.06, LEAK_PEAK = 0.4;
+// fix 4: a bass note rings while the bass part has at least this share of the level it opened with. fix 5: a half bar is borrowed from an earlier
+// one only when it looks at least this alike (the cut was 0.93), and a keys slice's end fades over KEYS_FADE (it was 15 ms).
+export const RING = 0.15, ALIKE = 0.97, KEYS_FADE = 0.005;
 export function readDrums(drums, sr, grid, { groups = 5 } = {}) {
   const { sp, step, origin } = grid, tf = (i) => (i * sp.hop + sp.n / 2) / sr;
   const stepOf = (t) => Math.round((t - origin) / step), tOf = (s) => origin + s * step;
   const pk = peaks(flux(sp, 30, 16000), sp.fps, 0.12, { gap: 0.05, k: 1.25 });
-  const times = pk.map((i) => attack(drums, sr, tf(i)));
-  if (!times.length) return { sounds: {}, steps: {}, feel: {}, place: {} };
+  const times = pk.map((i) => legacyAttack(drums, sr, tf(i)));   // (what the hits are grouped and placed on the grid by)
+  if (!times.length) return { sounds: {}, steps: {}, feel: {}, place: {}, level: {} };
   // ~80 ms after each hit: 12 log bands (the first from 43 Hz, where a kick lives), the early and late halves
   const edges = [1, ...Array.from({ length: 12 }, (_, i) => Math.floor(3 * (380 / 3) ** (i / 11)))].map((b) => Math.max(1, Math.round(b * 43.066 / sp.bin)));
   const feat = (t) => {
@@ -199,17 +238,40 @@ export function readDrums(drums, sr, grid, { groups = 5 } = {}) {
     const lo = c[0], top = (c[9] + c[10] + c[11]) / 3, n = lo >= 1.25 * top ? 'kick' : top >= 3 * lo ? 'hat' : 'snare';
     names.push(names.includes(n) ? n + (names.filter((m) => m.startsWith(n)).length + 1) : n);
   }
-  const sounds = {}, steps = {}, feel = {}, place = {};
+  // where each hit's sound really starts (the cut and the feel are from this); a sound over a few kHz is measured over a few kHz
+  const start = times.map((t, q) => (names[L[q]].startsWith('kick') ? t : attack(drums, sr, t, { hf: true })));
+  // how hard each hit is: the peak of its first 40 ms (a hat or a snare over a few kHz, where a kick's tail is not), against its sound's usual
+  const level = times.map((_, q) => {
+    const hf = !names[L[q]].startsWith('kick'), a = Math.max(2, Math.floor(start[q] * sr)), b = Math.min(drums.length, a + Math.round(0.04 * sr)), e = new Float64Array(Math.max(0, b - a));
+    for (let i = a; i < b; i++) e[i - a] = Math.abs(hf ? drums[i] - 2 * drums[i - 1] + drums[i - 2] : drums[i]);
+    let m = 0; for (const v of runningMean(e, Math.max(1, Math.round(32 * sr / 44100)))) m = Math.max(m, v);
+    return m;
+  });
+  const sounds = {}, steps = {}, feel = {}, place = {}, levelOf = {}, dropped = {};
   const next = times.map((t, i) => (i + 1 < times.length ? times[i + 1] - t : 1));
   C.forEach((c, j) => {
-    const idx = times.map((_, i) => i).filter((i) => L[i] === j);
-    if (!idx.length) return;
+    const all = times.map((_, i) => i).filter((i) => L[i] === j);
+    if (!all.length) return;
+    // a hit under LOW of its sound's usual level is left out (bass or a leak the drums part took for a hit, a ghost the record never plays); one
+    // under SOFT of it goes on a line of its own, at its own gain, as the feel lines are
+    const usual = median(all.map((q) => level[q])), r = all.map((q) => level[q] / usual).sort((a, b) => a - b), steady = r[Math.floor(0.25 * (r.length - 1))] >= 0.5 && r[Math.floor(0.75 * (r.length - 1))] <= 2;
+    const idx = steady ? all.filter((q) => level[q] >= (names[j].startsWith('kick') ? LOW_KICK : LOW) * usual) : all;
+    dropped[names[j]] = all.length - idx.length;
+    const main = steady ? idx.filter((q) => level[q] >= SOFT * usual) : idx, quiet = steady ? idx.filter((q) => level[q] < SOFT * usual) : [];
+    const quietGain = quiet.length && main.length ? Math.round(Math.min(0.85, Math.max(0.15, median(quiet.map((q) => level[q])) / median(main.map((q) => level[q])))) * 100) / 100 : 1;
+    levelOf[names[j]] = new Map(); for (const q of quiet) levelOf[names[j]].set(stepOf(times[q]), quietGain);
+    for (const q of main) levelOf[names[j]].delete(stepOf(times[q]));   // (a step that has a full hit beside a soft one plays full)
     const ok = idx.filter((i) => next[i] > 0.12), pool = ok.length ? ok : idx;
     const i = pool.reduce((b, q) => (d2(X[q], c) < d2(X[b], c) ? q : b), pool[0]);
-    const len = Math.min(0.35, Math.max(0.08, next[i] - 0.005));
-    sounds[names[j]] = cut(drums, sr, times[i] - 64 / 44100, len + 64 / 44100, { fadeIn: 64 / 44100, fadeOut: 0.015 });
+    const ends = i + 1 < times.length ? times[i + 1] : start[i] + 1;   // (it stops 5 ms short of the next hit)
+    const len = Math.min(0.35, Math.max(0.08, ends - start[i] - 0.005));
+    const at = start[i] - 64 / 44100, fades = { fadeIn: 64 / 44100, fadeOut: 0.015 }, hf = !names[j].startsWith('kick');
+    let snd = cut(drums, sr, at, len + 64 / 44100, fades);
+    const late = ownStart(snd, sr, hf) - 64 / 44100;   // (the cut began before its own hit: a slow rise, or a tail the start did not clear; the head goes, and the feel stays as it was)
+    if (late > 0.0015 && late < 0.04) snd = cut(drums, sr, at + late, len + 64 / 44100 - late, fades);
+    sounds[names[j]] = snd;
     steps[names[j]] = [...new Set(idx.map((q) => stepOf(times[q])))].sort((a, b) => a - b);
-    const off = (q) => times[q] - tOf(stepOf(times[q]));
+    const off = (q) => start[q] - tOf(stepOf(times[q]));
     feel[names[j]] = median(idx.map(off));
     // by place in the beat (0 = on it): its own feel where it has three hits or more and differs from the sound's by over 4 ms
     place[names[j]] = [0, 1, 2, 3].map((p) => {
@@ -217,7 +279,22 @@ export function readDrums(drums, sr, grid, { groups = 5 } = {}) {
       return Number.isFinite(m) && Math.abs(m - feel[names[j]]) > 0.004 ? m : feel[names[j]];
     });
   });
-  return { sounds, steps, feel, place, hits: times.length };
+  // a sound whose cut peaks under SILENT of the loudest drum sound is not a sound (Around the World's second snare peaked at 0.01 of 1)
+  const peakOf = (x) => { let m = 0; for (const v of x) m = Math.max(m, Math.abs(v)); return m; }, loudest = Math.max(0, ...Object.values(sounds).map(peakOf));
+  const kickNames = Object.keys(sounds).filter((k) => k.startsWith('kick')), loudestKick = Math.max(0, ...kickNames.map((k) => peakOf(sounds[k]))), hitCount = Object.values(steps).reduce((n, v) => n + v.length, 0);
+  for (const k of kickNames) if (kickNames.length > 1 && steps[k].length <= LEAK_SHARE * hitCount && peakOf(sounds[k]) < LEAK_PEAK * loudestKick) { delete sounds[k]; delete steps[k]; delete feel[k]; delete place[k]; delete levelOf[k]; dropped[k] = 'all'; }
+  for (const k of Object.keys(sounds)) if (peakOf(sounds[k]) < SILENT * loudest) { delete sounds[k]; delete steps[k]; delete feel[k]; delete place[k]; delete levelOf[k]; dropped[k] = 'all'; }
+  return { sounds, steps, feel, place, level: levelOf, dropped, hits: times.length };
+}
+// Where a cut sound's own hit starts in it, in seconds: its waveform (a kick) or what is over a few kHz (the rest), smoothed over 1 ms, the first point
+// over a third of the peak of its first 50 ms. A sound is meant to start 64 samples before its hit (the fade-in); readDrums takes off what is more.
+export function ownStart(x, sr, hf) {
+  const w = Math.max(1, Math.round(0.001 * sr)), n = x.length, L = Math.min(n, Math.round(0.05 * sr)), e = new Float64Array(n);
+  let s = 0;
+  for (let i = 0; i < n; i++) { s += Math.abs(hf ? (i > 1 ? x[i] - 2 * x[i - 1] + x[i - 2] : 0) : x[i]); if (i >= w) s -= Math.abs(hf ? (i - w > 1 ? x[i - w] - 2 * x[i - w - 1] + x[i - w - 2] : 0) : x[i - w]); e[i] = s / w; }
+  let max = 0; for (let i = 0; i < L; i++) max = Math.max(max, e[i]);
+  for (let i = 0; i < L; i++) if (e[i] > max / 3) return (i - w / 2) / sr;
+  return 0;
 }
 // a piece of a part, with short fades so it never clicks
 export function cut(x, sr, t, len, { fadeIn = 0.0015, fadeOut = 0.015 } = {}) {
@@ -277,16 +354,22 @@ export function readBass(bass, sr, grid, { maxSample = 1.6 } = {}) {
     i = j;
   }
   const at = new Map();   // step -> [midi, length in steps]; a later note never overlaps an earlier one
-  for (const [a, b, m] of notes) { const s = stepOf(attack(bass, sr, a)), e = Math.max(s + 1, stepOf(b)); if (!at.has(s)) at.set(s, [m, e - s]); }
+  for (const [a, b, m] of notes) { const s = stepOf(legacyAttack(bass, sr, a)), e = Math.max(s + 1, stepOf(b)); if (!at.has(s)) at.set(s, [m, e - s]); }
   const held = (s, m) => {
     const fr = Array.from(midi.subarray(Math.floor(tOf(s) / dt), Math.floor(tOf(s + 1) / dt))).filter((v) => !Number.isNaN(v));
     return fr.length > 0.5 * step / dt && Math.abs(median(fr) - m) < 0.7;
   };
+  // The bass part's own level over a stretch (Big Brother's fix 4): a note's quiet ring is under what the pitch reader hears (it ignores
+  // under 8% of the loudest moment), so a note written by its pitch alone stops early and the low end drops out before the next note.
+  const level = (a, b) => {
+    const i = Math.max(0, Math.round(a * sr)), j = Math.min(bass.length, Math.round(b * sr)); if (j <= i) return 0;
+    let s = 0; for (let k = i; k < j; k++) s += bass[k] * bass[k]; return Math.sqrt(s / (j - i));
+  };
   const ss = [...at.keys()].sort((a, b) => a - b);
-  ss.forEach((x, i) => {   // a note lasts while its pitch holds, up to the next note (the first cut wrote them a 16th long)
-    const y = i + 1 < ss.length ? ss[i + 1] : x + 16, v = at.get(x);
+  ss.forEach((x, i) => {   // a note lasts while its pitch holds or the part still has level, up to the next note (the first cut wrote them a 16th long)
+    const y = i + 1 < ss.length ? ss[i + 1] : x + 16, v = at.get(x), open = level(tOf(x), tOf(x) + Math.min(step, 0.06));
     let L = v[1];
-    while (x + L < y && held(x + L, v[0])) L++;
+    while (x + L < y && (held(x + L, v[0]) || level(tOf(x + L), tOf(x + L + 1)) >= RING * open)) L++;
     v[1] = Math.min(L, y - x);
   });
   if (!at.size) return { notes: new Map(), root: null, sample: null };
@@ -334,7 +417,7 @@ export function readVoice(vocals, sr, grid, { from = 0 } = {}) {
 }
 
 // ---------------------------------------------------------------- keys: half-bar slices, repeats played from the first
-export function readKeys(other, sr, grid, { alike = 0.93 } = {}) {
+export function readKeys(other, sr, grid, { alike = ALIKE } = {}) {
   const { step, origin } = grid, tOf = (s) => origin + s * step, H = step * 8;
   const n = sr >= 44100 ? 2048 : 1024, w = hann(n), re = new Float64Array(n), im = new Float64Array(n);
   const e = Array.from({ length: 41 }, (_, i) => Math.floor(4 * (900 / 4) ** (i / 40) * (n / 2048)));
@@ -379,7 +462,7 @@ export function rebuild(parts, sr, { bpm = null, origin = null, from = 0, bars =
   const drums = readDrums(parts.drums, sr, grid), bass = readBass(parts.bass, sr, grid);
   const voice = readVoice(parts.vocals, sr, grid, { from: S0 }), keys = readKeys(parts.other, sr, grid);
   const inWin = (s) => s >= S0 && s < S1, events = [];
-  for (const [k, ss] of Object.entries(drums.steps)) for (const s of ss) if (inWin(s)) events.push({ part: 'drums', sound: k, step: s, shift: drums.place[k]?.[((s % 4) + 4) % 4] ?? drums.feel[k] });
+  for (const [k, ss] of Object.entries(drums.steps)) for (const s of ss) if (inWin(s)) events.push({ part: 'drums', sound: k, step: s, shift: drums.place[k]?.[((s % 4) + 4) % 4] ?? drums.feel[k], level: drums.level?.[k]?.get(s) ?? 1 });
   for (const [s, [m, L]] of bass.notes) if (inWin(s)) events.push({ part: 'bass', sound: 'bass', step: s, midi: m, steps: L, rate: 2 ** ((m - bass.root) / 12), shift: 0 });
   for (const [s, [i, lead]] of voice.phrases) if (inWin(s)) events.push({ part: 'voice', sound: i, step: s, shift: 0, lead });   // (a phrase's push is inside its sound: see readVoice)
   for (const [s, i] of keys.slices) if (inWin(s)) events.push({ part: 'keys', sound: i, step: s, steps: 8, shift: 0 });
@@ -395,12 +478,12 @@ export function render(r, parts, sr) {
   for (const e of r.events) {
     let x = sound(e); if (!x) continue;
     const rate = e.rate || 1, max = e.part === 'bass' ? e.steps * grid.step : e.part === 'keys' ? r.keys.half : Infinity;
-    const L = Math.min(Math.floor(x.length / rate), Math.round(max * sr)), fade = e.part === 'bass' || e.part === 'keys' ? Math.min(L, Math.round(0.015 * sr)) : 0;
+    const L = Math.min(Math.floor(x.length / rate), Math.round(max * sr)), fade = e.part === 'bass' ? Math.min(L, Math.round(0.015 * sr)) : e.part === 'keys' ? Math.min(L, Math.round(KEYS_FADE * sr)) : 0;
     let a = Math.round((grid.origin + e.step * grid.step + e.shift - T0) * sr);
     for (let i = 0; i < L; i++) {
       const at = a + i; if (at < 0 || at >= N) continue;
       const j = i * rate, q = Math.floor(j), f = j - q, v = (x[q] || 0) * (1 - f) + (x[q + 1] || 0) * f;
-      out[e.part][at] += v * (fade && i >= L - fade ? (L - i) / fade : 1);
+      out[e.part][at] += v * (e.level ?? 1) * (fade && i >= L - fade ? (L - i) / fade : 1);
     }
   }
   const orig = { drums: parts.drums, bass: parts.bass, voice: parts.vocals, keys: parts.other }, a0 = Math.round(T0 * sr), matched = {};
@@ -520,8 +603,8 @@ export function program(r, gain, { base = '', title = '', song = '' } = {}) {
   lines.push(`setcpm(${tempo()})`, `stack(`);
   for (const k of drumNames) {
     // a line per feel: the sound's hits that sit at one place in the beat with their own push get their own line
-    const byFeel = new Map(); for (const e of ev('drums').filter((x) => x.sound === k)) { const f = e.shift.toFixed(4); byFeel.set(f, [...(byFeel.get(f) || []), e]); }
-    for (const [f, e] of [...byFeel.entries()].sort((a, b) => b[1].length - a[1].length)) lines.push(`  s("${k}").struct("${bars(e, () => 'x')}")${shift(+f)}.gain(${gain.drums}),`);
+    const byFeel = new Map(); for (const e of ev('drums').filter((x) => x.sound === k)) { const f = `${e.shift.toFixed(4)}|${e.level ?? 1}`; byFeel.set(f, [...(byFeel.get(f) || []), e]); }
+    for (const [f, e] of [...byFeel.entries()].sort((a, b) => b[1].length - a[1].length)) { const [sh, lv] = f.split('|').map(Number); lines.push(`  s("${k}").struct("${bars(e, () => 'x')}")${shift(sh)}.gain(${lv === 1 ? gain.drums : +(gain.drums * lv).toFixed(2)}),`); }
   }
   if (ev('bass').length) lines.push(`  note("${bars(ev('bass'), (e) => noteName(e.midi), (e) => e.steps)}").s("bass").clip(1).gain(${gain.bass}),`);
   if (ev('voice').length) lines.push(`  n("${bars(ev('voice'), (x) => String(vn.get(x.sound)))}").s("voice").gain(${gain.voice}),`);   // (every phrase's push is inside its sound: one line, no .early or .late)

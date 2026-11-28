@@ -32,16 +32,34 @@ export function splitVoice(audio, { rate = 22050, prefer = 'webgpu', threads = 0
 }
 
 // ---------------------------------------------------------------- the worker's arithmetic (here so it can be tested; stems-worker.js uses it)
-// 22050 -> 44100 (a sample between each two, the mean of its neighbours) and back (each pair's mean): the model was trained at
-// 44.1 kHz, and the voice's pitch lives far under either rate's limit. Back and forth, a sample is 3/4 itself and 1/4 the next.
+// 22050 -> 44100 and back: the model was trained at 44.1 kHz. A short half-band filter (31 taps, a Kaiser window) does both: it is flat to about 8.5 kHz
+// and half-way down at the old rate's own limit, where the first version (a sample between each two as the mean of its neighbours, and each pair's mean
+// back: "3/4 itself and 1/4 the next") lost 0.7 dB at 3.15 kHz, 2.7 at 6.3, 4.2 at 8 and 5.8 at 10: with the splitter's own loss, most of the dullness
+// of the rebuilt song's top end (Around the World and Toxic both 4 to 5 dB down from 6 to 10 kHz; backlog/big-brother/2026-11-27-atw-rebuild.md, fix 3).
+// A half-band filter's even taps (the centre apart) are zero, so each doubled sample between the recording's own is 8 products and the recording's own
+// are kept as they are.
+const HALF = (() => {   // the odd taps h[1], h[3], ... h[15] of the half-band low-pass (cut at a quarter of the doubled rate), Kaiser window, beta 5.5
+  const I0 = (x) => { let s = 1, t = 1; for (let k = 1; k < 30; k++) { t *= (x / (2 * k)) ** 2; s += t; } return s; }, beta = 5.5, M = 15;
+  const w = (m) => I0(beta * Math.sqrt(1 - (m / (M + 1)) ** 2)) / I0(beta);
+  return Float64Array.from({ length: 8 }, (_, k) => { const m = 2 * k + 1; return 0.5 * (Math.sin(Math.PI * m / 2) / (Math.PI * m / 2)) * w(m); });
+})();
 export function up2(x) {
-  const y = new Float32Array(x.length * 2);
-  for (let i = 0; i < x.length; i++) { y[2 * i] = x[i]; y[2 * i + 1] = (x[i] + (i + 1 < x.length ? x[i + 1] : x[i])) / 2; }
+  const n = x.length, y = new Float32Array(n * 2), at = (i) => x[i < 0 ? 0 : i >= n ? n - 1 : i];
+  for (let i = 0; i < n; i++) {
+    y[2 * i] = x[i];
+    let s = 0;   // the sample between i and i + 1: odd taps m = +-1, +-3, ... on the neighbours either side (the filter is symmetric)
+    for (let k = 0; k < 8; k++) s += HALF[k] * (at(i - k) + at(i + 1 + k));
+    y[2 * i + 1] = 2 * s;
+  }
   return y;
 }
 export function down2(y) {
-  const x = new Float32Array(y.length >> 1);
-  for (let i = 0; i < x.length; i++) x[i] = (y[2 * i] + y[2 * i + 1]) / 2;
+  const n = y.length, x = new Float32Array(n >> 1), at = (i) => y[i < 0 ? 0 : i >= n ? n - 1 : i];
+  for (let i = 0; i < x.length; i++) {
+    let s = 0.5 * y[2 * i];
+    for (let k = 0; k < 8; k++) s += HALF[k] * (at(2 * i - 1 - 2 * k) + at(2 * i + 1 + 2 * k));
+    x[i] = s;
+  }
   return x;
 }
 // Where each of the model's segments starts: `seg` samples long, each overlapping the one before by `overlap` of its length.
