@@ -235,8 +235,20 @@ export function ident(name) {
   const id = words.map((w) => w[0].toUpperCase() + w.slice(1)).join('');
   return !id ? 'Unknown' : /^\p{N}/u.test(id) ? '_' + id : id;
 }
+// A streaming title's extras are for the listing, not the code line: "Flower In A Hurricane (feat. Tame Impala, SZA) [From GTAVI: Original Score]"
+// reads "Flower In A Hurricane". Cut: a (..) or [..] group that opens with feat./ft./featuring/with/from/prod./produced/official/explicit/clean/deluxe/
+// bonus/remaster(ed)/radio edit/album, single or mono/stereo version, and a " - ..." tail that does (" - Radio Edit", " - Remastered 2011", " - From ...").
+// What says which version it is stays: "(Sped Up)", "(Slowed + Reverb)", "(Remix)", "(Live)", "(Acoustic)". Never cut to nothing.
+const EXTRA = '(?:feat\\b\\.?|ft\\b\\.?|featuring\\b|with\\b|from\\b|prod\\b\\.?|produced\\b|official\\b|explicit\\b|clean\\b|deluxe\\b|bonus\\b|\\d{4} remaster|remaster|radio edit|album version|single version|mono\\b|stereo\\b|lyric|visuali[sz]er|audio\\b)';
+const EXTRA_GROUP = new RegExp(`\\s*[(\\[]\\s*${EXTRA}[^)\\]]*[)\\]]`, 'giu');
+const EXTRA_TAIL = new RegExp(`\\s+[-\\u2013\\u2014]\\s+${EXTRA}.*$`, 'iu');
+export function dropExtras(title) {
+  const t = String(title || '');
+  const cut = t.replace(EXTRA_GROUP, '').replace(EXTRA_TAIL, '').trim();
+  return cut || t;
+}
 export function cleanTitle(title) {
-  const t = String(title || '')
+  const t = dropExtras(title)
     .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, ' ')
     .replace(/["\\]/g, "'")
     .replace(/\s+/g, ' ')

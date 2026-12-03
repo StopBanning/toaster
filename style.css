@@ -173,6 +173,8 @@ body.hushed #worlds, body.hushed #worldwords, body.hushed #chrome, body.hushed #
 /* over the worlds (and the chrome, the spaghetti, the spectrogram) the code sits on the ID card's panel
    colour (navy on the blue theme), not the theme's own, which fights the picture's colours */
 body.worlds-on, body.chrome-on, body.spaghetti-on, body.spectro-on { --line-bg: color-mix(in srgb, var(--ink) 70%, transparent); }
+/* over a pale Earth view (clouds, desert, snow: earth.js sampleLuma) the plates are the theme's background at 90%, not 62%: its text keeps the contrast the theme was made with, which a mid-tone plate over bright pixels loses */
+body.earth-bright { --line-bg: color-mix(in srgb, var(--bg) 90%, transparent); }
 /* the worlds (and the spaghetti, the spectrogram, the scenery, the lanes) over the camera: you show through them
    (with the cut-out you're in front of them) */
 body.cam-on:not(.cam-cut) #worlds, body.cam-on:not(.cam-cut) #worldwords, body.cam-on:not(.cam-cut) #spaghetti, body.cam-on:not(.cam-cut) #earth, body.cam-on:not(.cam-cut) #backrooms, body.cam-on:not(.cam-cut) #spectro, body.cam-on:not(.cam-cut) #scenery, body.cam-on:not(.cam-cut) #lanes { opacity: .6; }
@@ -1056,10 +1058,12 @@ body.player-bar.clean:has(#player[data-spotify="true"]), body.player-bar.mini:ha
 
 /* The mini player (W) from the library (Colin, Nov 7: "some people are just going to want the MiniPlayer with the album art ... make
    a good cool mini version of that"): a tall little window, the cover big at its top in whichever look it's in (the photo; the half
-   look's photo filling the same square, with a faint line round it and the characters faint behind; or all characters), and under it
-   the song, its progress and back / play / next: the player bar, rearranged. The tabs, the lists and the search stay in the big window;
-   W again brings them back. (The half look's photo was a 72% framed square here until Nov 28, Colin: "the album art should be more of
-   a star of the show when it's a mini"; the big window keeps its frame.) */
+   look's photo framed at 85% of the square with the characters faint round it; the no-ascii look's photo filling the square with a faint
+   line round it, and no characters; or all characters), and under it the song, its progress and back / play / next: the player bar,
+   rearranged. The tabs, the lists and the search stay in the big window; W again brings them back. (The half look's photo was a 72% framed
+   square here until Nov 28, when Colin asked for the album art to be "more of a star of the show when it's a mini" and it filled the
+   square, the characters hidden behind it. Nov 30: that fill is the no-ascii look, a choice of its own, and the half look is framed again,
+   at 85%, with the characters visible around it: "full ascii and half ascii and no ascii".) */
 body.mini #library .lib-panel { display: none; }
 body.mini #library .lib-glyphs, body.mini #library .lib-bigcover:not(:empty) {
   display: grid; place-items: center; position: absolute; inset: auto; top: 48px; left: 50%; right: auto; transform: translateX(-50%);
@@ -1068,7 +1072,8 @@ body.mini #library .lib-glyphs, body.mini #library .lib-bigcover:not(:empty) {
 body.mini #library .lib-glyphs.in { opacity: .9; }
 body.mini #library.lib-half .lib-glyphs.in { opacity: .3; }
 body.mini #library .lib-bigcover img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
-body.mini #library.lib-half .lib-bigcover img { width: 100%; border-radius: 0; outline: 1px solid var(--faint); box-shadow: none; }
+body.mini #library.lib-half .lib-bigcover img { width: 85%; border-radius: 0; outline: 1px solid var(--fg); box-shadow: 0 0 0 .4em var(--bg), 0 0 0 calc(.4em + 1px) var(--faint); }
+body.mini #library.lib-bare .lib-bigcover img { width: 100%; border-radius: 0; outline: 1px solid var(--faint); box-shadow: none; }
 body.mini.library-open #player {
   display: grid !important; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto; grid-template-areas: "id" "progress" "transport";
   justify-items: center; align-content: start; gap: 10px; position: fixed; left: 0; right: 0; bottom: auto;
@@ -1106,6 +1111,10 @@ body.library-open:not(.mini) header, body.library-open:not(.mini) #first-run-hin
 #library .lib-drag { display: none; }
 #library.titlebar .lib-drag { display: block; position: absolute; left: 0; right: 0; top: 0; height: 36px; -webkit-app-region: drag; }
 html.full #library .lib-drag { display: none; }
+/* In the mini player the header stays, with its "back" button, and it is the drag bar already. The library's strip comes later in the page,
+   so its drag would win over the button's no-drag and the Mac would take the hover and the click as a title-bar drag (Colin, Dec 2: "Back
+   button's not registering my click and it's not even registering when I hover"). */
+body.mini #library .lib-drag { display: none; }
 #library button { font: inherit; border-radius: 0; }
 #library .lib-line { width: fit-content; max-width: 100%; padding: .08em .5em; background: var(--lib-line); }
 /* the cover, behind it all */
@@ -1314,12 +1323,12 @@ html.darwin:not(.full) #library.titlebar .lib-top { padding-left: max(0px, calc(
 /* the open collection's own cover, big at the right of a wide window: Spotify's biggest picture (640 pixels), never shown larger than that, centred
    in the box your music's characters have (.lib-glyphs below), with the 8 px corners its guidelines give large artwork */
 #library .lib-bigcover { display: none; }
-/* the half look (shift+C, your music only; golden's): the cover itself in a thin frame, the characters faint around it, the album and its
+/* the half look (shift+C; golden's; the no-ascii look is the same photo with no characters and no code): the cover itself in a thin frame, the characters faint around it, the album and its
    tracks written as code. On a phone the cover sits in the head beside the album's line; on a wide window it's big at the right */
 #library.lib-half .lib-glyphs.in { opacity: .2; }
 #library .lib-cover > img { display: none; }
-#library.lib-half .lib-cover > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-#library.lib-half .lib-cover:has(> img) > b { display: none; }
+#library.lib-half .lib-cover > img, #library.lib-bare .lib-cover > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#library.lib-half .lib-cover:has(> img) > b, #library.lib-bare .lib-cover:has(> img) > b { display: none; }
 #library.lib-half .lib-code s { text-decoration: none; color: var(--dim); font-weight: 400; }
 #library.lib-half .lib-row.track .d::before { content: "// "; }
 #library.lib-half .lib-row.track .t u { text-underline-offset: .22em; }
@@ -1340,6 +1349,7 @@ html.darwin:not(.full) #library.titlebar .lib-top { padding-left: max(0px, calc(
   #library.lib-half .lib-glyphs.in { opacity: .3; }
   #library.lib-half .lib-head .lib-photo { display: none; }
   #library.lib-half .lib-bigcover img { width: 72%; max-width: none; border-radius: 0; outline: 1px solid var(--fg); box-shadow: 0 0 0 .5em var(--bg), 0 0 0 calc(.5em + 1px) var(--faint); }
+  #library.lib-bare .lib-bigcover img { width: 100%; max-width: none; border-radius: 0; outline: 1px solid var(--faint); box-shadow: none; }
   #library .lib-clock { font-size: 2em; }
   #library .lib-name { font-size: 1.76em; }
   #library .lib-sub, #library .lib-now .by { font-size: .88em; }

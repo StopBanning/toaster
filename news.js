@@ -4,6 +4,14 @@
 // it's shown once, in a "toaster updated" box (what came in since the version last opened); the
 // help keeps the last few versions' at its top.
 export const NEWS = [
+  { version: '0.5.13', items: [
+    { act: 'library', text: "the library's cover has three looks, one after another on Shift+C: full ascii, half ascii (the cover framed with the characters around it, in the mini player too, a little bigger than before) and no ascii (the cover alone, filling its space)" },
+    { act: 'visual', text: "the code stays readable over the pale Earth views (clouds, desert, snow): the plates behind the lines darken with how pale the picture behind them is, and the glass panes darken to match; the dark views are as they were" },
+    { key: 'the code', text: "the song line's title drops a streaming title's extras: \"(feat. ...)\", \"[From ...]\", \"(with ...)\", \" - Radio Edit\" and \" - Remastered ...\" are left off" },
+    { act: 'mini', text: "the mini player's back button takes hover and clicks again (on a Mac the window's drag strip was taking them)" },
+    { key: 'Ctrl+K', text: "beat out to Lights Hub (off until you turn it on): Toaster tells Lights Hub on this Mac where the beat is, once a second, so a screen that can't hear the music, like Glass Earth's player on a TV, pulses in time; it goes to 127.0.0.1 only" },
+    { act: 'export', text: "the rebuilt song's quiet hats that sit in the tail of a kick are placed and cut from where the hat itself starts, not from the kick under it, so they no longer come out early" },
+  ] },
   { version: '0.5.12', items: [
     { act: 'export', text: "the rebuilt song's drums sit closer to the record's: a hat is cut from where its own hit starts, not from the kick's tail before it, soft hits play softer, and kicks that were only the bass leaking into the drums are left out" },
     { act: 'export', text: "the rebuilt song has most of its top end back (it was 1 to 5 dB down from 4 to 10 kHz), and a bass note rings on longer" },
