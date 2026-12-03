@@ -8,8 +8,8 @@
 // the stations and the scenes are app.js's, through `host`.
 import {
   SECTIONS, SPOTIFY_ICON, SPOTIFY_INTRO, SPOTIFY_LIKED, SPOTIFY_NOT_A_LINK, SPOTIFY_REDIRECT, SPOTIFY_GUIDE, SPOTIFY_STUCK, SPOTIFY_APP, addPage, agoText, albumLine, collKey,
-  collLine, coverGlyphs, findMarks, findRows, findWords, fmtDuration, fold, folderLabel, groupAlbums, keepCursor, linkParts, logoTone, makeTrack,
-  moveCursor, musicRows, nextRepeat, nextSection, parseLink, plainError, scenePicture, spotifyAt, spotifyFold, spotifyKey, spotifyPlay, spotifyRows,
+  collLine, coverGlyphs, coverName, findMarks, findRows, findWords, fmtDuration, fold, folderLabel, groupAlbums, keepCursor, linkParts, logoTone, makeTrack,
+  moveCursor, musicRows, nextCover, nextRepeat, nextSection, parseLink, plainError, readCover, scenePicture, spotifyAt, spotifyFold, spotifyKey, spotifyPlay, spotifyRows,
   spotifyUnfold, stationParts, unfold,
 } from './library.js';
 import { createSpotifyVideo } from './spotify-video.js';
@@ -52,7 +52,7 @@ export function createLibraryPanel({ document: doc, window: win = globalThis, ro
     <div class="lib-guidepic" aria-hidden="true"></div>
     <div class="lib-panel">
       <div class="lib-top"><span class="lib-brand"><span class="lib-line">toaster</span><span class="lib-live"></span></span><span class="lib-clock lib-line"></span></div>
-      <div class="lib-tabs"><span role="tablist" aria-label="library sections">${SECTIONS.map(([id, name]) => `<button type="button" role="tab" data-section="${id}">${name}</button>`).join('')}</span><span class="lib-tabend"><button type="button" class="lib-coverbtn" title="the cover: all of it in characters, or the cover itself with them around it (shift+C)"></button><button type="button" class="lib-findbtn" title="find in your music (${FIND_KEY})">find</button></span></div>
+      <div class="lib-tabs"><span role="tablist" aria-label="library sections">${SECTIONS.map(([id, name]) => `<button type="button" role="tab" data-section="${id}">${name}</button>`).join('')}</span><span class="lib-tabend"><button type="button" class="lib-coverbtn" title="the cover: all of it in characters, the cover itself with them around it, or the cover alone (shift+C)"></button><button type="button" class="lib-findbtn" title="find in your music (${FIND_KEY})">find</button></span></div>
       <div class="lib-head"></div>
       <div class="lib-now"></div>
       <div class="lib-meta"></div>
@@ -164,7 +164,12 @@ export function createLibraryPanel({ document: doc, window: win = globalThis, ro
   // big; the glyphs' size follows (a hundred rows or so, whatever the window); a new cover fades in over the old one
   async function paintArt() {
     if (!S.open) return;
-    if (S.section === 'music' && half()) paintBig(); // (the half look's cover follows the open album wherever it changes)
+    if (S.section === 'music' && photo()) paintBig(); // (the photo looks' cover follows the open album wherever it changes)
+    if (bare()) { // (no ascii: no characters drawn at all, and the ones there fade out)
+      S.artKey = ''; S.artToken++;
+      for (const old of [...parts.art.children]) { old.classList.remove('in'); setTimeout(() => old.remove(), 700); }
+      return;
+    }
     const id = S.section === 'spotify' ? spArtSrc() : openAlbum()?.cover || null, token = ++S.artToken;
     if (!id || (!id.startsWith('data:') && !S.covers[id])) {
       S.artKey = '';
@@ -195,7 +200,7 @@ export function createLibraryPanel({ document: doc, window: win = globalThis, ro
     if (!a || !id) return '';
     if (!fullCovers.has(a.id) && host.fullCover) {
       fullCovers.set(a.id, Promise.resolve(host.fullCover(a)).catch(() => null).then((url) => {
-        if (url) { fullCovers.set(a.id, url); if (S.open && S.section === 'music' && half() && openAlbum()?.id === a.id) { paintBig(); paintHead(); } }
+        if (url) { fullCovers.set(a.id, url); if (S.open && S.section === 'music' && photo() && openAlbum()?.id === a.id) { paintBig(); paintHead(); } }
         return url;
       }));
       while (fullCovers.size > 12) { const [k, v] = fullCovers.entries().next().value; fullCovers.delete(k); if (typeof v === 'string') URL.revokeObjectURL(v); }
@@ -220,16 +225,22 @@ export function createLibraryPanel({ document: doc, window: win = globalThis, ro
   // your music and Spotify, its artist pages too; the full one draws all of it in characters. (Artist pages left it out from Nov 6, to
   // show Spotify's pictures unaltered, but their big picture was drawn all in characters anyway, and Colin missed the half look there. Nov 11)
   const coverSection = () => S.section === 'music' || S.section === 'spotify';
-  const half = () => coverSection() && host.coverLook?.() === 'photo';
+  // three looks (Shift+C): full ascii (all of it in characters), half ascii (the photo framed, the characters faint around it, written as
+  // code) and no ascii (the photo alone, no characters; the album and its tracks written plainly). Either of the last two shows the photo big.
+  const look = () => readCover(host.coverLook?.());
+  const half = () => coverSection() && look() === 'photo';
+  const bare = () => coverSection() && look() === 'none';
+  const photo = () => half() || bare();
   function paintLook() {
     S.lookSig = host.coverLook?.();
     root.classList.toggle('lib-spotify', S.section === 'spotify');
     root.classList.toggle('lib-artist', S.section === 'spotify' && !!S.sp.artist);
     root.classList?.toggle('lib-half', half());
+    root.classList?.toggle('lib-bare', bare());
     const b = parts.tabs.querySelector?.('.lib-coverbtn');
     if (!b) return;
     b.hidden = !coverSection();
-    b.textContent = host.coverLook?.() === 'photo' ? 'half ascii' : 'full ascii';
+    b.textContent = coverName(look());
   }
   const paintTabs = () => { paintSearch(); paintLook(); for (const b of parts.tabs.querySelectorAll('[data-section]')) { const on = b.dataset.section === S.section; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); } };
 
@@ -612,14 +623,14 @@ export function createLibraryPanel({ document: doc, window: win = globalThis, ro
       || (!coll && !song && host.playing().art) || null; // (Spotify home, nothing open or under the cursor: the song playing, whatever the panel last followed; Colin, Nov 15: "bug, no album art", a song already playing when the tab opened)
   }
   function paintBig() {
-    if (S.section === 'music' && half()) { paintBigMusic(); return; }
+    if (S.section === 'music' && photo()) { paintBigMusic(); return; }
     if (S.section === 'music') { parts.big.replaceChildren(); return; }
     const coll = S.open && S.section === 'spotify' ? spOpenColl() : null, song = (coll && !X.collFirst) || (!coll && search.q) ? cursorSong() : null;
     const want = (song ? song.big || song.cover : coll?.big || coll?.cover) || (X.artist && !coll ? X.artist.cover : null);
     if (want && !playingArt() && !X.covers.has(want) && !X.coverTried.has(want)) { X.coverTried.add(want); coverWait.push(want); pumpCovers(); }
     const data = spArtSrc();
     if (S.section === 'spotify') paintArt();
-    if (!half()) { parts.big.replaceChildren(); return; }
+    if (!photo()) { parts.big.replaceChildren(); return; }
     if (!data) { parts.big.replaceChildren(); return; }
     if (parts.big.firstElementChild?.getAttribute('src') === data) return;
     const im = doc.createElement('img');
@@ -1311,7 +1322,7 @@ export function createLibraryPanel({ document: doc, window: win = globalThis, ro
   }
 
   const cycleRepeat = () => { host.say(host.setRepeat(nextRepeat(host.repeat()))); paintMeta(); };
-  const toggleCover = () => { host.say(host.setCoverLook(host.coverLook() === 'photo' ? 'chars' : 'photo')); paintAll(); paintShelf(); };
+  const toggleCover = () => { host.say(host.setCoverLook(nextCover(look()))); paintAll(); paintShelf(); };
   const toggleShuffle = () => { host.say(host.setShuffle(!host.shuffle())); paintMeta(); };
 
   function deleteKey() {

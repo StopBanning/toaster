@@ -213,6 +213,9 @@ export const LOW = 0.25, LOW_KICK = 0.45, SOFT = 0.6, SILENT = 0.03, LEAK_SHARE 
 // fix 4: a bass note rings while the bass part has at least this share of the level it opened with. fix 5: a half bar is borrowed from an earlier
 // one only when it looks at least this alike (the cut was 0.93), and a keys slice's end fades over KEYS_FADE (it was 15 ms).
 export const RING = 0.15, ALIKE = 0.97, KEYS_FADE = 0.005;
+// a kick-like sound is measured over a few kHz when its cut, made the waveform's way, starts this much later by its own high band than by its
+// waveform (a hat in a kick's tail: 8 to 39 ms; a kick, its click and its body together: 3 ms at most on the five songs)
+export const LATE_HF = 0.004;
 export function readDrums(drums, sr, grid, { groups = 5 } = {}) {
   const { sp, step, origin } = grid, tf = (i) => (i * sp.hop + sp.n / 2) / sr;
   const stepOf = (t) => Math.round((t - origin) / step), tOf = (s) => origin + s * step;
@@ -238,40 +241,52 @@ export function readDrums(drums, sr, grid, { groups = 5 } = {}) {
     const lo = c[0], top = (c[9] + c[10] + c[11]) / 3, n = lo >= 1.25 * top ? 'kick' : top >= 3 * lo ? 'hat' : 'snare';
     names.push(names.includes(n) ? n + (names.filter((m) => m.startsWith(n)).length + 1) : n);
   }
-  // where each hit's sound really starts (the cut and the feel are from this); a sound over a few kHz is measured over a few kHz
-  const start = times.map((t, q) => (names[L[q]].startsWith('kick') ? t : attack(drums, sr, t, { hf: true })));
-  // how hard each hit is: the peak of its first 40 ms (a hat or a snare over a few kHz, where a kick's tail is not), against its sound's usual
-  const level = times.map((_, q) => {
-    const hf = !names[L[q]].startsWith('kick'), a = Math.max(2, Math.floor(start[q] * sr)), b = Math.min(drums.length, a + Math.round(0.04 * sr)), e = new Float64Array(Math.max(0, b - a));
+  // Where each hit's sound really starts (the cut and the feel are from this), and how hard it is: the peak of its first 40 ms. Both are measured on
+  // the waveform for a kick-like sound and over a few kHz (the second difference: where a kick's tail is not) for the rest. And from the sound
+  // itself, not its name: a kick-like sound whose cut, made the waveform's way, starts at once by its waveform but over LATE_HF later by its own
+  // high band is a quiet hat in a kick's tail that the clustering named for the tail under it (Blinding Lights' kick2 was cut 26 ms early, Call On
+  // Me's 8, Nov 28); it is measured over a few kHz instead (its start, its level and its head trim), and every other sound is cut as before.
+  const startOf = (q, hf) => (hf ? attack(drums, sr, times[q], { hf: true }) : times[q]);
+  const levelOf_ = (q, hf, st) => {
+    const a = Math.max(2, Math.floor(st * sr)), b = Math.min(drums.length, a + Math.round(0.04 * sr)), e = new Float64Array(Math.max(0, b - a));
     for (let i = a; i < b; i++) e[i - a] = Math.abs(hf ? drums[i] - 2 * drums[i - 1] + drums[i - 2] : drums[i]);
     let m = 0; for (const v of runningMean(e, Math.max(1, Math.round(32 * sr / 44100)))) m = Math.max(m, v);
     return m;
-  });
-  const sounds = {}, steps = {}, feel = {}, place = {}, levelOf = {}, dropped = {};
+  };
+  const sounds = {}, steps = {}, feel = {}, place = {}, levelOf = {}, dropped = {}, hfOf = {};
   const next = times.map((t, i) => (i + 1 < times.length ? times[i + 1] - t : 1));
-  C.forEach((c, j) => {
-    const all = times.map((_, i) => i).filter((i) => L[i] === j);
-    if (!all.length) return;
+  // one sound, measured one way or the other: which hits it keeps, how hard each is, and its cut
+  const group = (c, j, hf, all) => {
+    const start = new Map(all.map((q) => [q, startOf(q, hf)])), level = new Map(all.map((q) => [q, levelOf_(q, hf, start.get(q))]));
     // a hit under LOW of its sound's usual level is left out (bass or a leak the drums part took for a hit, a ghost the record never plays); one
     // under SOFT of it goes on a line of its own, at its own gain, as the feel lines are
-    const usual = median(all.map((q) => level[q])), r = all.map((q) => level[q] / usual).sort((a, b) => a - b), steady = r[Math.floor(0.25 * (r.length - 1))] >= 0.5 && r[Math.floor(0.75 * (r.length - 1))] <= 2;
-    const idx = steady ? all.filter((q) => level[q] >= (names[j].startsWith('kick') ? LOW_KICK : LOW) * usual) : all;
-    dropped[names[j]] = all.length - idx.length;
-    const main = steady ? idx.filter((q) => level[q] >= SOFT * usual) : idx, quiet = steady ? idx.filter((q) => level[q] < SOFT * usual) : [];
-    const quietGain = quiet.length && main.length ? Math.round(Math.min(0.85, Math.max(0.15, median(quiet.map((q) => level[q])) / median(main.map((q) => level[q])))) * 100) / 100 : 1;
-    levelOf[names[j]] = new Map(); for (const q of quiet) levelOf[names[j]].set(stepOf(times[q]), quietGain);
-    for (const q of main) levelOf[names[j]].delete(stepOf(times[q]));   // (a step that has a full hit beside a soft one plays full)
+    const usual = median(all.map((q) => level.get(q))), r = all.map((q) => level.get(q) / usual).sort((a, b) => a - b), steady = r[Math.floor(0.25 * (r.length - 1))] >= 0.5 && r[Math.floor(0.75 * (r.length - 1))] <= 2;
+    const idx = steady ? all.filter((q) => level.get(q) >= (names[j].startsWith('kick') ? LOW_KICK : LOW) * usual) : all;
+    const main = steady ? idx.filter((q) => level.get(q) >= SOFT * usual) : idx, quiet = steady ? idx.filter((q) => level.get(q) < SOFT * usual) : [];
     const ok = idx.filter((i) => next[i] > 0.12), pool = ok.length ? ok : idx;
     const i = pool.reduce((b, q) => (d2(X[q], c) < d2(X[b], c) ? q : b), pool[0]);
-    const ends = i + 1 < times.length ? times[i + 1] : start[i] + 1;   // (it stops 5 ms short of the next hit)
-    const len = Math.min(0.35, Math.max(0.08, ends - start[i] - 0.005));
-    const at = start[i] - 64 / 44100, fades = { fadeIn: 64 / 44100, fadeOut: 0.015 }, hf = !names[j].startsWith('kick');
+    const ends = i + 1 < times.length ? times[i + 1] : start.get(i) + 1;   // (it stops 5 ms short of the next hit)
+    const len = Math.min(0.35, Math.max(0.08, ends - start.get(i) - 0.005));
+    const at = start.get(i) - 64 / 44100, fades = { fadeIn: 64 / 44100, fadeOut: 0.015 };
     let snd = cut(drums, sr, at, len + 64 / 44100, fades);
     const late = ownStart(snd, sr, hf) - 64 / 44100;   // (the cut began before its own hit: a slow rise, or a tail the start did not clear; the head goes, and the feel stays as it was)
     if (late > 0.0015 && late < 0.04) snd = cut(drums, sr, at + late, len + 64 / 44100 - late, fades);
+    return { start, level, idx, main, quiet, snd };
+  };
+  C.forEach((c, j) => {
+    const all = times.map((_, i) => i).filter((i) => L[i] === j);
+    if (!all.length) return;
+    let hf = c[0] < 1.25 * (c[9] + c[10] + c[11]) / 3, g = group(c, j, hf, all);
+    if (!hf && ownStart(g.snd, sr, true) - ownStart(g.snd, sr, false) > LATE_HF) { hf = true; g = group(c, j, hf, all); }
+    const { start, level, idx, main, quiet, snd } = g;
+    hfOf[names[j]] = hf;
+    dropped[names[j]] = all.length - idx.length;
+    const quietGain = quiet.length && main.length ? Math.round(Math.min(0.85, Math.max(0.15, median(quiet.map((q) => level.get(q))) / median(main.map((q) => level.get(q))))) * 100) / 100 : 1;
+    levelOf[names[j]] = new Map(); for (const q of quiet) levelOf[names[j]].set(stepOf(times[q]), quietGain);
+    for (const q of main) levelOf[names[j]].delete(stepOf(times[q]));   // (a step that has a full hit beside a soft one plays full)
     sounds[names[j]] = snd;
     steps[names[j]] = [...new Set(idx.map((q) => stepOf(times[q])))].sort((a, b) => a - b);
-    const off = (q) => start[q] - tOf(stepOf(times[q]));
+    const off = (q) => start.get(q) - tOf(stepOf(times[q]));
     feel[names[j]] = median(idx.map(off));
     // by place in the beat (0 = on it): its own feel where it has three hits or more and differs from the sound's by over 4 ms
     place[names[j]] = [0, 1, 2, 3].map((p) => {
@@ -284,7 +299,7 @@ export function readDrums(drums, sr, grid, { groups = 5 } = {}) {
   const kickNames = Object.keys(sounds).filter((k) => k.startsWith('kick')), loudestKick = Math.max(0, ...kickNames.map((k) => peakOf(sounds[k]))), hitCount = Object.values(steps).reduce((n, v) => n + v.length, 0);
   for (const k of kickNames) if (kickNames.length > 1 && steps[k].length <= LEAK_SHARE * hitCount && peakOf(sounds[k]) < LEAK_PEAK * loudestKick) { delete sounds[k]; delete steps[k]; delete feel[k]; delete place[k]; delete levelOf[k]; dropped[k] = 'all'; }
   for (const k of Object.keys(sounds)) if (peakOf(sounds[k]) < SILENT * loudest) { delete sounds[k]; delete steps[k]; delete feel[k]; delete place[k]; delete levelOf[k]; dropped[k] = 'all'; }
-  return { sounds, steps, feel, place, level: levelOf, dropped, hits: times.length };
+  return { sounds, steps, feel, place, level: levelOf, dropped, hits: times.length, hf: hfOf };
 }
 // Where a cut sound's own hit starts in it, in seconds: its waveform (a kick) or what is over a few kHz (the rest), smoothed over 1 ms, the first point
 // over a third of the peak of its first 50 ms. A sound is meant to start 64 samples before its hit (the fade-in); readDrums takes off what is more.

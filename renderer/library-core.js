@@ -31,6 +31,13 @@ const placeOf = (q) => (q.order ? q.order.indexOf(q.index) : q.index), trackAt =
 export const REPEATS = ['album', 'all', 'one'];
 export const nextRepeat = (mode) => REPEATS[(REPEATS.indexOf(mode) + 1) % REPEATS.length];
 export const readRepeat = (mode) => (REPEATS.includes(mode) ? mode : 'album');
+// The library's cover looks, in the order Shift+C cycles them: all of it in characters ('chars', full ascii), the cover itself framed with the
+// characters around it ('photo', half ascii: the value an older profile or scene saved as the half look, kept so it loads as before), and
+// the cover alone, no characters ('none', no ascii). Anything else read back is the full look.
+export const COVER_LOOKS = ['chars', 'photo', 'none'];
+export const nextCover = (look) => COVER_LOOKS[(COVER_LOOKS.indexOf(readCover(look)) + 1) % COVER_LOOKS.length];
+export const readCover = (look) => (COVER_LOOKS.includes(look) ? look : 'chars');
+export const coverName = (look) => ({ chars: 'full ascii', photo: 'half ascii', none: 'no ascii' })[readCover(look)];
 // The albums played lately, the latest first, six at most (by id: an album's id is its artist and name, or its folder, so it holds over
 // a scan); as saved, only ids, once each
 export const noteRecent = (ids, id, max = 6) => [id, ...ids.filter((x) => x !== id)].slice(0, max);

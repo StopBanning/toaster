@@ -23,10 +23,13 @@ function hfStart(x) {
   return null;
 }
 
-// kick on 1 and 3, a quiet open hat on the 16th after each (125 ms after the kick: the kick's tail is still over a third of what the hat's window peaks at)
-function hatInTail() {
+// kick on 1 and 3, a quiet open hat on the 16th after each (125 ms after the kick: the kick's tail is still over a third of what the hat's window peaks at).
+// At 0.4 of the kick the old rule cut it about 35 ms early; at 0.7 (what this was until Nov 28) the old rule already found its start, so the test
+// passed with fix 1 taken out (Big Brother's sweep of 0.5.12, finding 4).
+function hatInTail(g = 0.4) {
+  seed = 7;   // (its own noise every call: a test added before it must not move its clusters and names)
   const out = new Float32Array(Math.round((O + BARS * 2 + 1) * SR));
-  for (let b = 0; b < BARS; b++) for (const s of [0, 8]) { const t = O + (b * 16 + s) * STEP; put(out, kick(0.05), t); put(out, hat(0.03), t + STEP, 0.7); }
+  for (let b = 0; b < BARS; b++) for (const s of [0, 8]) { const t = O + (b * 16 + s) * STEP; put(out, kick(0.05), t); put(out, hat(0.03), t + STEP, g); }
   return out;
 }
 
@@ -75,7 +78,7 @@ test('2. each hit has a level: the ghost kicks are left out, the soft hats go on
 });
 
 test('2. the program writes the soft hats on a line of their own at their own gain, and the audio plays them at that level', () => {
-  const d = hatInTail(), parts = { drums: d, bass: quiet(d.length), other: quiet(d.length), vocals: quiet(d.length) };
+  const d = hatInTail(0.7), parts = { drums: d, bass: quiet(d.length), other: quiet(d.length), vocals: quiet(d.length) };
   const r = rebuild(parts, SR, { bpm: BPM, origin: O, from: O, bars: 4 });
   const hatName = Object.keys(r.drums.sounds).find((k) => !k.startsWith('kick')), hats = r.events.filter((e) => e.part === 'drums' && e.sound === hatName);
   assert.ok(hats.length >= 6, `${hats.length} hat events`);
@@ -87,6 +90,20 @@ test('2. the program writes the soft hats on a line of their own at their own ga
   assert.ok(Math.abs(Math.max(...gains) - audio.gain.drums) < 1e-9 && Math.abs(Math.min(...gains) - Math.round(audio.gain.drums * 50) / 100) < 0.011, `the soft line at half the drums' gain: ${gains} (drums ${audio.gain.drums})`);
   let peak = (x) => { let m = 0; for (const v of x) m = Math.max(m, Math.abs(v)); return m; };
   assert.ok(audio.parts.drums.length === before.parts.drums.length && peak(audio.parts.drums) <= peak(before.parts.drums) + 1e-6, 'a soft hit plays softer, never louder');
+});
+
+test('2. render() plays a soft hit at its level: the hits marked soft come out at that level, the others as they were', () => {
+  // a made-up result (no clustering): one hat sound on every other step of two bars, the first three at half and one at 0.3
+  const x = hat(0.02, Math.round(0.1 * SR)), N = Math.round(2 * 16 * STEP * SR * 2), levels = [0.5, 0.5, 0.5, 1, 0.3, 1, 1, 1];
+  const events = levels.map((level, n) => ({ part: 'drums', sound: 'hat', step: n * 4 + 2, shift: 0, level }));
+  const rr = { grid, first: 0, count: 2, drums: { sounds: { hat: x } }, bass: { sample: null }, voice: { sounds: [] }, keys: { sounds: [], half: 8 * STEP }, events };
+  const parts = { drums: new Float32Array(N), bass: new Float32Array(N), other: new Float32Array(N), vocals: new Float32Array(N) };
+  const out = render(rr, parts, SR).parts.drums;
+  const peakX = x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  events.forEach((e, n) => {
+    const a = Math.round(e.step * STEP * SR); let m = 0; for (let i = a; i < a + x.length; i++) m = Math.max(m, Math.abs(out[i]));
+    assert.ok(Math.abs(m / peakX - e.level) < 1e-6, `hit ${n} plays at ${(m / peakX).toFixed(3)} of the sound (its level ${e.level})`);
+  });
 });
 
 test('2. a sound whose hits are all over the place has no usual level and is left as it was (Toxic\'s third "kick": 39 hits from 0.1 to 7 times the median)', () => {
@@ -110,7 +127,9 @@ test('1. a sound\'s own start in its file: the head that comes before its hit is
   assert.ok(Math.abs(ownStart(h, SR, true) - 0.02) < 0.003, `a hat that starts 20 ms in: ${ownStart(h, SR, true) * 1000} ms`);
   // and readDrums gives every sound a cut that starts at its own hit
   const d = hatInTail(), g = findGrid(d, SR, { bpm: BPM, origin: O }), r = readDrums(d, SR, g, { groups: 2 });
-  for (const [name, x2] of Object.entries(r.sounds)) assert.ok(ownStart(x2, SR, !name.startsWith('kick')) < 0.003, `${name} starts at its own hit`);
+  // (both ways for every sound, whatever its name: a hat the clustering named kick2 was measured by its wave only, and passed cut 34 ms early)
+  assert.ok(Object.keys(r.sounds).some((k) => !k.startsWith('kick')), `a hat group among ${Object.keys(r.sounds)}`);
+  for (const [name, x2] of Object.entries(r.sounds)) for (const hf of [true, false]) assert.ok(ownStart(x2, SR, hf) < 0.003, `${name} starts at its own hit (${hf ? 'over a few kHz' : 'its wave'}: ${(ownStart(x2, SR, hf) * 1000).toFixed(1)} ms)`);
 });
 
 test('2. a few quiet kicks that the clustering gave a group of their own (the bass leaking in, 8 of 300 hits at 24% of the kick) are not a kick; a quiet kick that is half the song (a sub kick) stays', () => {
@@ -166,4 +185,16 @@ test('keys: halves that look 0.93 to 0.97 alike are each their own slice now, an
   const end = Math.round(H * SR), from = (ms) => a[end - Math.round(ms / 1000 * SR)];
   assert.ok(Math.abs(from(10) - 0.5) < 1e-6, 'full level 10 ms before the end (the 15 ms fade had already taken a third off)');
   assert.ok(from(2.5) < 0.3 && from(2.5) > 0.2, `halfway down 2.5 ms before the end: ${from(2.5)}`);
+});
+
+// ---- the start measure is chosen from the sound, not its name (Big Brother's sweep of 0.5.12, finding 2)
+import { LATE_HF } from '../renderer/rebuild.js';
+test('1. a hat in a kick\'s tail that the clustering named for the kick under it (kick2) is still cut from where it starts, measured over a few kHz', () => {
+  assert.equal(LATE_HF, 0.004);
+  const d = hatInTail(), g = findGrid(d, SR, { bpm: BPM, origin: O }), r = readDrums(d, SR, g, { groups: 5 });
+  const names = Object.keys(r.sounds), kicks = names.filter((k) => k.startsWith('kick'));
+  assert.ok(kicks.length >= 2, `the hat went into a kick-named group here (as Blinding Lights' did): ${names}`);
+  for (const [name, x] of Object.entries(r.sounds)) for (const hf of [true, false]) assert.ok(ownStart(x, SR, hf) < 0.003, `${name} starts at its own hit (${hf ? 'over a few kHz' : 'its wave'}: ${(ownStart(x, SR, hf) * 1000).toFixed(1)} ms)`);
+  // and the kick-named groups (the kick, and the hats named for it) sit on their steps: kick2's feel was the kick's tail's, 38 ms early
+  for (const k of kicks) assert.ok(Math.abs(r.feel[k] * 1000) < 5, `${k}'s feel ${(r.feel[k] * 1000).toFixed(1)} ms`);
 });
