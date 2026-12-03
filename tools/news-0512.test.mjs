@@ -6,7 +6,7 @@ import { NEWS } from '../renderer/news.js';
 test("0.5.12's what's new is first and names the hat's own start, the soft hits, the leaked kicks, the top end, the bass ringing and the mini's cover", () => {
   const v = NEWS.find((n) => n.version === '0.5.12');
   assert.ok(v, '0.5.12 is there');
-  assert.equal(NEWS[0], v, '0.5.12 is first');
+  assert.equal(NEWS[1], v, '0.5.12 comes right after 0.5.13');
   const all = v.items.map((i) => i.text).join('\n');
   for (const [what, re] of [['the hat', /a hat is cut from where its own hit starts/], ['soft hits', /soft hits play softer/], ['leaked kicks', /bass leaking into the drums are left out/], ['the top end', /top end back/], ['the bass', /bass note rings on/], ['the mini cover', /mini player's cover fills its square/], ['play unfilled', /play rests unfilled/]]) assert.match(all, re, what);
   assert.doesNotMatch(all, /sounds like the record|identical|perfect/, 'closer, never "the same"');

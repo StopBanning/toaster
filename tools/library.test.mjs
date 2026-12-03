@@ -231,7 +231,7 @@ test('where the queue was, as saved: a track\'s path and the seconds into it, el
 
 // ---------------------------------------------------------------- scenes
 
-const DOMAINS = { visual: ['scenery', 'worlds', 'chrome', 'spaghetti', 'off', 'warp'], theme: ['bluescreen', 'whitescreen', 'dynamic'], blockLook: ['dominoes', 'game', 'blocks'], gameScreens: ['os', 'neon'], sceneryScene: ['auto', 'koi', 'lake'], blocks: true, orb: true, vertical: true, libCover: ['chars', 'photo'], look: ['off', 'trails'], drop: ['off', 'y2k bug'], camFx: ['none', 'glass'], earthClip: ['aurora', 'dawn'], earthTour: true, glass: true };
+const DOMAINS = { visual: ['scenery', 'worlds', 'chrome', 'spaghetti', 'off', 'warp'], theme: ['bluescreen', 'whitescreen', 'dynamic'], blockLook: ['dominoes', 'game', 'blocks'], gameScreens: ['os', 'neon'], sceneryScene: ['auto', 'koi', 'lake'], blocks: true, orb: true, vertical: true, libCover: ['chars', 'photo', 'none'], look: ['off', 'trails'], drop: ['off', 'y2k bug'], camFx: ['none', 'glass'], earthClip: ['aurora', 'dawn'], earthTour: true, glass: true };
 const SETUP = { visual: 'worlds', sceneryScene: 'auto', blocks: true, blockLook: 'game', gameScreens: 'neon', theme: 'dynamic', codeHidden: false, vertical: false, libCover: 'chars', orb: false, look: 'trails', drop: 'y2k bug', camFx: 'glass', earthClip: 'dawn', earthTour: false, glass: true };
 
 test('a scene holds the preset settings and the shared library cover look', () => {
@@ -296,12 +296,12 @@ test('a saved scene applies as a preset does: through the setters, for the setti
   assert.equal(await applyPreset(scene, current, setters), false, 'again, nothing to change');
 });
 
-test('both cover looks survive a saved scene round trip and restore through the shared setter; older scenes leave the look alone', async () => {
-  for (const libCover of ['chars', 'photo']) {
+test('all three cover looks survive a saved scene round trip and restore through the shared setter (an older scene\'s photo is half, as before); older scenes leave the look alone', async () => {
+  for (const libCover of ['chars', 'photo', 'none']) {
     const settings = L.setupOf({ ...SETUP, libCover });
     const [scene] = L.readScenes(JSON.parse(JSON.stringify(L.saveScene([], settings, 'cover'))), DOMAINS);
     assert.equal(scene.settings.libCover, libCover);
-    const current = { ...SETUP, libCover: libCover === 'chars' ? 'photo' : 'chars' }, calls = [];
+    const current = { ...SETUP, libCover: libCover === 'chars' ? 'photo' : 'chars' }, calls = []; // (photo is what a scene saved as half before there were three looks)
     const setters = { libCover: (look) => { calls.push(look); current.libCover = look; } };
     assert.equal(await applyPreset(scene, current, setters), true);
     assert.deepEqual(calls, [libCover]);

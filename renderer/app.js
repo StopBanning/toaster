@@ -61,8 +61,9 @@ import { embeddedCover } from './embedded-cover.js';
 import { readTags, songOfFile } from './audio-tags.js';
 // (the library's panel and its two modules, library-panel.js, library-source.js and library.js, are not imported here: they are fetched when
 // it is first opened, see makeLibrary below. library-core.js is what the page has of it from the start.)
-import { lazyLibrary, queueLine, queueNext, queueOf, queuePrevious, readScenes, sceneForLoad, readStations, noteStation, sceneIsOn, setupOf, readLinks, noteLink, nameLink, nextRepeat, noteRecent, readRecent, readRepeat, readResume, withShuffle, deleteScene as dropScene, renameScene as nameScene, saveScene as addScene, noteRadioCover, queueSkip, trackLabel } from './library-core.js';
+import { lazyLibrary, queueLine, queueNext, queueOf, queuePrevious, readScenes, sceneForLoad, readStations, noteStation, sceneIsOn, setupOf, readLinks, noteLink, nameLink, nextRepeat, COVER_LOOKS, nextCover, readCover, coverName, noteRecent, readRecent, readRepeat, readResume, withShuffle, deleteScene as dropScene, renameScene as nameScene, saveScene as addScene, noteRadioCover, queueSkip, trackLabel } from './library-core.js';
 import { createGlPool, watch, glBudget } from './gl-pool.js';
+import { beatReport, dueReport } from './beat-out.js';
 // The WebGL pictures take turns under the browser's limit (gl-pool.js): every canvas is watched from here on, before any
 // layer is made, and showLayers tends the pool each frame.
 const glPool = createGlPool({ budget: glBudget({ app: !!window.nc, touch: matchMedia('(hover: none)').matches }) });
@@ -221,6 +222,7 @@ const state = {
   sceneryScene: 'auto', // and its scene (A too): auto (a new one each song), or one by name
   spaghettiKind: 'snakes', // the spaghetti's noodles (A while it's on): SPAGHETTI_KINDS
   earthTour: true,
+  beatOut: false, // the beat sent to Lights Hub on this Mac (Ctrl+K "beat out to Lights Hub"; renderer/beat-out.js)
   earthClip: 'aurora', // the Earth's view (A while it's on): EARTH_CLIPS
   calm: false, // fewer flashes (the help's setting; on at first if Windows' animations are off)
   updates: true, // look for a newer Toaster when it starts (the help's setting)
@@ -233,7 +235,7 @@ const state = {
   userScenes: [], // the setups saved as scenes: { id, name, settings } in the shape of a preset (the library's scenes)
   spotifyLinks: [], // the Spotify links pasted into the library's spotify section, the latest first: { uri, at } and, once Spotify's player showed what it started on, title and artist
   queueRepeat: 'album', queueShuffle: false, // what the library's queue does at an album's end (REPEATS in library-core.js), and in what order
-  libCover: 'chars', // the library's cover: 'chars' (all of it in characters) or 'photo' (the cover itself, framed, the characters faint around it; the album and its tracks written as code)
+  libCover: 'chars', // the library's cover: 'chars' (full ascii: all of it in characters), 'photo' (half ascii: the cover itself, framed, the characters faint around it; the album and its tracks written as code) or 'none' (no ascii: the cover alone)
   recentAlbums: [], // the library's albums played lately, the latest first, by id (its shelf of six)
   queueResume: null, // where the library's queue was: { path, at } (the track's path in the folder, and the seconds into it), for G after a restart
   seenVersion: '', // the version last opened, to tell what's new after an update
@@ -249,10 +251,10 @@ let col = { bg: [5, 29, 181], fg: [255, 255, 255], ink: [2, 11, 69] };
 
 // The look you picked (background and its strength, blocks, orb, card, glass, theme, drop effect)
 // is remembered between launches. The camera always starts off.
-const SAVED = ['handPoints', 'perfectCopy', 'stagedTypos', 'hintsDone', 'keys', 'codeHidden', 'beatHidden', 'crt', 'look', 'strength', 'blocks', 'blockLook', 'gameScreens', 'orb', 'card', 'cardV', 'cardBig', 'glass', 'glassHands', 'theme', 'drop', 'syncTrim', 'camFx', 'calm', 'updates', 'mirror', 'playerBar', 'playerRec', 'worldLook', 'chromeCollage', 'spectroTheme', 'sceneryTheme', 'sceneryScene', 'spaghettiKind', 'radio', 'seenVersion', 'userScenes', 'radioStations', 'spotifyLinks', 'queueRepeat', 'queueShuffle', 'libCover', 'queueResume', 'recentAlbums', 'glassPlates', 'earthClip', 'patternKick', 'earthTour'];
+const SAVED = ['handPoints', 'perfectCopy', 'stagedTypos', 'hintsDone', 'keys', 'codeHidden', 'beatHidden', 'crt', 'look', 'strength', 'blocks', 'blockLook', 'gameScreens', 'orb', 'card', 'cardV', 'cardBig', 'glass', 'glassHands', 'theme', 'drop', 'syncTrim', 'camFx', 'calm', 'updates', 'mirror', 'playerBar', 'playerRec', 'worldLook', 'chromeCollage', 'spectroTheme', 'sceneryTheme', 'sceneryScene', 'spaghettiKind', 'radio', 'seenVersion', 'userScenes', 'radioStations', 'spotifyLinks', 'queueRepeat', 'queueShuffle', 'libCover', 'queueResume', 'recentAlbums', 'glassPlates', 'earthClip', 'patternKick', 'earthTour', 'beatOut'];
 function sceneDomains() {
   return { visual: VISUALS, theme: THEMES, blockLook: BLOCK_LOOKS, gameScreens: GAME_SCREENS,
-    sceneryScene: ['auto', ...scenery.scenes], blocks: true, vertical: true, orb: true, libCover: ['chars', 'photo'],
+    sceneryScene: ['auto', ...scenery.scenes], blocks: true, vertical: true, orb: true, libCover: COVER_LOOKS,
     look: LOOKS, drop: DROPS, camFx: CAM_FX, earthClip: EARTH_CLIPS, earthTour: true, glass: true };
 }
 function loadSettings() {
@@ -305,7 +307,7 @@ function loadSettings() {
   state.spotifyLinks = readLinks(state.spotifyLinks); // (an older profile has none)
   state.queueRepeat = readRepeat(state.queueRepeat); // (an older profile has neither: the album repeats, in its order)
   state.queueShuffle = state.queueShuffle === true;
-  if (state.libCover !== 'photo') state.libCover = 'chars';
+  state.libCover = readCover(state.libCover); // ('photo', an older profile's half look, loads as half; anything unknown is the full look)
   state.queueResume = readResume(state.queueResume);
   state.recentAlbums = readRecent(state.recentAlbums);
   state.cardBig = state.cardBig === true;
@@ -555,12 +557,13 @@ async function fileCover(file) {
   try { await im.decode(); return im; } catch { return null; } finally { URL.revokeObjectURL(im.src); }
 }
 
-// The library's cover look (Shift+C in the library): all of it in characters, or the cover itself with the characters around it
+// The library's cover look (Shift+C in the library, the button, Ctrl+K): full ascii (all of it in characters), half ascii (the cover itself
+// with the characters around it) or no ascii (the cover alone), one after the other
 function setLibCover(look) {
-  state.libCover = look === 'photo' ? 'photo' : 'chars';
+  state.libCover = readCover(look);
   saveSettings();
   libraryPanel.update();
-  return state.libCover === 'photo' ? 'cover: half ascii' : 'cover: full ascii';
+  return `cover: ${coverName(state.libCover)}`;
 }
 // An album's own cover at full size (the scan keeps 160 px ones), from its first track's tag that has one: an object URL, or null
 async function albumCover(album) {
@@ -1327,6 +1330,7 @@ async function loadLooks(say = false) {
   else for (const e of errors) console.warn('look', e);
 }
 // The code on glass (Ctrl+K): each line and panel on a pane of liquid glass over the picture, or on its flat plate.
+let paleEase = 0; // (how pale the Earth view behind the code is, eased: post.setPale)
 function setGlassPlates(on, say = true) {
   state.glassPlates = on;
   const ok = post.setGlass(on);
@@ -2575,6 +2579,12 @@ function drawFrame(t) {
   // own text where you are, with the cut-out), so every background works with it
   // (with the windows effect, the windows show you as text instead: you're only in them)
   if (cam.on && state.ascii && CAM_FX[state.camFx] !== 'windows') asciiCam.draw(t, eng, 'cam', col, cam);
+  { // (the code's plates darker over a pale Earth view: earth.js sampleLuma; the glass panes by how pale, eased so a clip's change of light is not a jump)
+    const br = mode === 'earth' && earth.bright; if (document.body.classList.contains('earth-bright') !== br) document.body.classList.toggle('earth-bright', br);
+    const want = mode === 'earth' ? Math.max(0, Math.min(1, (earth.luma - 0.11) / 0.11)) : 0;
+    paleEase += (want - paleEase) * 0.12; if (Math.abs(want - paleEase) < 0.004) paleEase = want;
+    post.setPale(paleEase);
+  }
   if (mode === 'tunnel') tunnel.draw(t, eng, col);
   else if (mode === 'spiral') spiral.draw(t, eng, col, stageRect());
   else if (mode === 'pitchwheel') wheel.draw(t, eng, col, stageRect());
@@ -2983,6 +2993,9 @@ const paletteEntries = () => [
   { id: 'hand-points', name: 'hand points (on or off): the tracked hands drawn over the camera', aliases: ['hands', 'hand tracking', 'skeleton', 'landmarks', 'dots'], run: () => { state.handPoints = !state.handPoints; saveSettings(); flashStatus(state.handPoints ? 'hand points on' : 'hand points off'); } },
   { id: 'glass', name: 'the glass blob (on or off)', aliases: ['glass', 'blob', 'liquid', 'lens'], run: () => { setGlass(!state.glass); flashStatus(state.glass ? 'the glass on' : 'the glass off'); } },
   { id: 'glass-hands', name: 'the glass blob follows your hands (on or off)', aliases: ['glass ball', 'blob hands', 'glass hands', 'ball', 'hands', 'follow'], run: () => setGlassHands(!state.glassHands) },
+  // (the app only: the page has no way to reach Lights Hub, so on the website the entry isn't offered)
+  ...(window.nc?.beatOut ? [{ id: 'beat:out', name: 'beat out to Lights Hub (on or off)', aliases: ['beat out', 'lights hub', 'tv', 'glass earth', 'send the beat'],
+    run: () => { state.beatOut = !state.beatOut; saveSettings(); flashStatus(state.beatOut ? 'the beat goes to Lights Hub (127.0.0.1:8737)' : 'the beat stays here'); } }] : []),
   { id: 'code:glass', name: 'code on glass (on or off)', aliases: ['glass', 'liquid glass', 'acrylic', 'plates'], run: () => setGlassPlates(!state.glassPlates) },
   // the Earth's views, by name
   ...EARTH_CLIPS.map((c) => ({
@@ -3029,7 +3042,7 @@ const paletteEntries = () => [
   { id: 'library:choose', name: 'library: choose a folder', aliases: ['music folder', 'folder', 'open folder'], run: () => { libraryPanel.open('music'); return libraryPanel.choose(); } },
   { id: 'library:scan', name: 'library: scan again', aliases: ['rescan', 'refresh music'], run: () => scanLibraryAgain() },
   { id: 'library:repeat', name: 'library: repeat', aliases: ['repeat', 'repeat all', 'repeat one', 'loop'], run: () => flashStatus(setQueueRepeat(nextRepeat(state.queueRepeat))) },
-  { id: 'library:cover', name: 'library: cover, full or half ascii', aliases: ['cover', 'ascii cover', 'album art'], run: () => flashStatus(setLibCover(state.libCover === 'photo' ? 'chars' : 'photo')) },
+  { id: 'library:cover', name: 'library: cover, full, half or no ascii', aliases: ['cover', 'ascii cover', 'album art'], run: () => flashStatus(setLibCover(nextCover(state.libCover))) },
   { id: 'library:shuffle', name: 'library: shuffle', aliases: ['shuffle', 'random order'], run: () => flashStatus(setQueueShuffle(!state.queueShuffle)) },
   { id: 'library:spotify', name: 'library: spotify', aliases: ['spotify', 'playlists', 'paste a spotify link', 'connect spotify'], run: () => { if (WIDGET || state.mini) { toggleLibrary(); return; } closeMenu(); return libraryPanel.open('spotify'); } },
   { id: 'library:find', name: 'library: find', aliases: ['find music', 'search music', 'find a song', 'search'], run: () => { if (WIDGET || state.mini) { toggleLibrary(); return; } closeMenu(); return libraryPanel.find(); } },
@@ -3605,4 +3618,17 @@ if (TAKE) {
   import('./take-replay.js')
     .then(async ({ replay }) => replay(window.__nc, await window.takeRender.take(), window.takeRender, { apply: applySetup, waitReady: lookReady }))
     .catch((err) => window.takeRender.failed(err?.message || String(err)));
+}
+// The beat out to Lights Hub (renderer/beat-out.js): a report a second while the beat is found, one more when it's lost or
+// this is turned off. Never in a take or the widget, and only live.
+if (!TAKE && !WIDGET && window.nc?.beatOut) {
+  let lastBeat = null;
+  setInterval(() => {
+    if (clock.mode !== 'live') return;
+    if (!state.beatOut && !lastBeat?.report.locked) return;
+    const now = nowSec(), report = state.beatOut ? beatReport(eng, now) : { locked: false };
+    if (!dueReport(lastBeat, report, now)) return;
+    lastBeat = { report, at: now };
+    window.nc.beatOut(report).catch(() => {});
+  }, 250);
 }

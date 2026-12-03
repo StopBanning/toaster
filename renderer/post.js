@@ -564,6 +564,7 @@ export function createPost(canvas, layerIds = POST_LAYERS) {
   // other, once fedOk); the look's two ping-pong targets (the newest output first), and the last pass's
   let pics = [], picAt = 0, fedOk = false, pp = [], present = null, glassT = null;
   let glass = false; // the code on glass (setGlass)
+  let paleBehind = 0; // 0..1: how pale the picture behind the code is (setPale): the panes tint harder and show less of it through
   const plateV = new Float32Array(4 * MAX_PLATES);
   // The code's panes for the glass, in this canvas's pixels (y up): each line's text and each panel showing, at most
   // MAX_PLATES. None while the code is hidden.
@@ -780,6 +781,10 @@ export function createPost(canvas, layerIds = POST_LAYERS) {
       if (programs[name]) { gl.deleteProgram(programs[name].p); delete programs[name]; }
       delete outside[name];
     },
+    // How pale the picture behind the code is, 0 to 1 (the Earth's clouds and deserts: app.js reads earth.js's luma): over a pale picture a pane that shows
+    // the sharp picture through its middle at 55% and tints it 21% toward the theme's ground leaves the text on a mid-tone it has no contrast with (Boom
+    // Clap's code on the clouds). At 1 the pane tints 70% and shows through 10%. At 0 (every dark picture) nothing changes.
+    setPale(k) { paleBehind = Math.max(0, Math.min(1, k)); },
     // The code on glass, on or off; false if this machine can't (no WebGL 2, or its shader won't compile).
     setGlass(on) {
       glass = !!on && !broken;
@@ -841,9 +846,9 @@ export function createPost(canvas, layerIds = POST_LAYERS) {
         gl.uniform1f(G.u.uPower, 4);
         gl.uniform1f(G.u.uRefract, 16 * dpr);
         gl.uniform1f(G.u.uBulb, 14 * dpr);
-        gl.uniform1f(G.u.uClarity, 0.55);
+        gl.uniform1f(G.u.uClarity, 0.55 - 0.45 * paleBehind);
         gl.uniform1f(G.u.uAberr, 0.08);
-        gl.uniform1f(G.u.uAbsorb, 0.7);
+        gl.uniform1f(G.u.uAbsorb, 0.7 + 2.8 * paleBehind);
         // (on its own, with no look: straight onto the screen, clear outside the panes, and done)
         gl.uniform1f(G.u.uAlone, look === 'off' ? 1 : 0);
         if (look === 'off') { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.drawArrays(gl.TRIANGLES, 0, 3); return; }

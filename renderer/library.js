@@ -6,8 +6,8 @@ export { SPOTIFY_ICON, logoTone } from './spotify-brand.js';
 // This file is fetched with the panel, when the library is first opened; what the page has to have from its start (the queue, the
 // scenes, the stations, the pasted Spotify links) is library-core.js, which this file re-exports, so all of it is here to read and to test.
 export {
-  REPEATS, SETUP_KEYS, defaultSceneName, deleteScene, nameLink, nextRepeat, noteLink, noteRadioCover, noteRecent, noteStation, queueLine, queueNext,
-  queueOf, queuePrevious, queueSkip, queueText, readLinks, readRecent, readRepeat, readResume, readScenes, readStations, renameScene, saveScene,
+  COVER_LOOKS, REPEATS, SETUP_KEYS, coverName, defaultSceneName, deleteScene, nameLink, nextCover, nextRepeat, noteLink, noteRadioCover, noteRecent, noteStation, queueLine, queueNext,
+  queueOf, queuePrevious, queueSkip, queueText, readCover, readLinks, readRecent, readRepeat, readResume, readScenes, readStations, renameScene, saveScene,
   sceneForLoad, sceneIsOn, setupOf, shuffled, trackLabel, withShuffle,
 } from './library-core.js';
 

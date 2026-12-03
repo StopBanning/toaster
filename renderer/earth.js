@@ -91,6 +91,25 @@ export function createEarth(canvas) {
   let gl = null, prog = null, tex = null, u = {}, ready = false;
   let video = null, poster = null, posterUp = false, name = null, wanted = EARTH_CLIPS[0];
   let fadeFrom = 0, fadingOut = false, shownAt = -1, start = null, failed = false, loading = null, frameUp = false, active = false;
+  // How bright the view is behind the code (the mean of its linear luminance on a 32 x 18 copy, taken about 3 times a second): `bright` is for the
+  // code's plates (style.css body.earth-bright), which are the theme's ground at 62%, a muddy mid-tone over pale clouds or desert (Boom Clap's line
+  // was barely readable at phone size). On at 0.14, off again under 0.11, so a clip hovering near it doesn't flicker; the night views never reach it.
+  const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  probe.canvas.width = 32; probe.canvas.height = 18;
+  let lumaAt = -9, luma = 0, bright = false;
+  function sampleLuma(t, src) {
+    if (t - lumaAt < 0.3 && t >= lumaAt) return;
+    lumaAt = t;
+    try {
+      probe.drawImage(src, 0, 0, 32, 18);
+      const d = probe.getImageData(0, 0, 32, 18).data;
+      const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+      luma = sum / (d.length / 4);
+      bright = bright ? luma > 0.11 : luma >= 0.14;
+    } catch { /* a picture the canvas won't give the pixels of: not bright */ }
+  }
   const urls = new Map(); // (each view's object URL while the Earth is up: A comes back to it without fetching it again)
 
   function setup() {
@@ -156,6 +175,8 @@ export function createEarth(canvas) {
     // the clip shown, and the clip to show (A): it fades down, then the next fades up once it has a picture
     get clip() { return wanted; },
     get failed() { return failed; },
+    get bright() { return active && bright; }, // (the view behind the code is pale: see sampleLuma)
+    get luma() { return luma; },
     get loading() { return !!loading; },
     // (for a render's start: the view's clip not yet showing a frame, unless it can't come at all)
     get waiting() { return !failed && (!!loading || !video || video.readyState < 2); },
@@ -203,9 +224,11 @@ export function createEarth(canvas) {
       if (video && video.readyState >= 2 && video.videoWidth) {
         if (!frameUp || !video.paused) { upload(video); frameUp = true; }
         size = [video.videoWidth, video.videoHeight];
+        sampleLuma(t, video);
       } else if (posterUp && poster.naturalWidth) {
         if (posterUp === 'new') { upload(poster); posterUp = true; }
         size = [poster.naturalWidth, poster.naturalHeight];
+        sampleLuma(t, poster);
       }
       if (size && shownAt < 0) shownAt = t;
       const fade = fadingOut ? Math.max(0, 1 - (t - fadeFrom) / FADE_OUT) : shownAt < 0 ? 0 : Math.min(1, (t - shownAt) / FADE_IN);

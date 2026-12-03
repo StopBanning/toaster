@@ -704,6 +704,22 @@ function setUpIpc() {
   ipcMain.handle('player:command', (_e, who, action) => player().command(who, action));
   ipcMain.handle('player:position', (_e, who) => player().position(who));
   ipcMain.handle('player:sent', () => { player(); return playerSent; });
+  // The beat to Lights Hub on this Mac (renderer/beat-out.js; off unless turned on): only to 127.0.0.1:8737, only the
+  // report's few numbers, and quietly nothing when the hub isn't running.
+  ipcMain.handle('beat:out', (_e, r) => {
+    if (!r || typeof r !== 'object') return false;
+    const num = (v, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0);
+    const body = JSON.stringify(r.locked === true
+      ? { locked: true, bpm: num(r.bpm, 30, 300), beatAgo: num(r.beatAgo, 0, 5), barBeat: Math.round(num(r.barBeat, 0, 3)), level: num(r.level, 0, 1) }
+      : { locked: false });
+    return new Promise((resolve) => {
+      const req = require('node:http').request({ host: '127.0.0.1', port: 8737, path: '/api/beat', method: 'POST', timeout: 800,
+        headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, (res) => { res.resume(); resolve(res.statusCode === 200); });
+      req.on('timeout', () => req.destroy());
+      req.on('error', () => resolve(false));
+      req.end(body);
+    });
+  });
   ipcMain.handle('win:titlebar', (_e, color, symbolColor) => {
     try { win?.setTitleBarOverlay({ color, symbolColor }); } catch { /* not supported */ }
   });
