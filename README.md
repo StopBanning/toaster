@@ -42,7 +42,7 @@ Lost? **?** lists every key, and **Ctrl+K** finds any command by name.
 - **Remembers what it has heard.** The second play of a song locks faster, and it reads the songs in your music folder
   ahead.
 - **A library that draws your covers.** Press **G** for your music folder, Spotify, the radio and your saved scenes.
-  Every cover is drawn in characters (**Shift+C** shows the cover itself, framed by them), and with the dynamic theme
+  Every cover is drawn in characters (**Shift+C** steps through three looks: full ascii, half ascii with the cover framed by its characters, and no ascii, the cover alone), and with the dynamic theme
   the whole window takes its colours from the cover that's playing.
 - **Plays well with Spotify.** It hears Spotify like any other app. Connect your own account (a free Spotify developer
   app of your own, and Premium) to browse, search and play inside Toaster ([how](docs/spotify.md)).

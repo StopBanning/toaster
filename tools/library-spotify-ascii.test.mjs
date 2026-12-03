@@ -77,7 +77,13 @@ test('Spotify masks cached data URLs, switches both looks by button and Shift+C,
     // The same button event as a click in the browser, then the shared setting on your music.
     button.classes.add('lib-coverbtn');
     parts['.lib-tabs'].handlers.click[0]({ target: { closest: () => button } });
-    assert.equal(look, 'chars');
+    assert.equal(look, 'none', 'the button goes on from half to no ascii');
+    assert.equal(button.textContent, 'no ascii'); assert.ok(root.classes.has('lib-bare')); assert.equal(root.classes.has('lib-half'), false);
+    assert.equal(parts['.lib-bigcover'].firstElementChild.src, data, 'no ascii shows the photo big too');
+    assert.doesNotMatch(parts['.lib-head'].innerHTML, /lib-code/, 'and writes the names plainly');
+    assert.equal(parts['.lib-art'].children.filter((el) => el.classes.has('in')).length, 0, 'with no characters showing behind it (the old ones fading out)');
+    parts['.lib-tabs'].handlers.click[0]({ target: { closest: () => button } });
+    assert.equal(look, 'chars', 'and on to full ascii'); assert.equal(parts['.lib-bigcover'].children.length, 0);
     panel.open('music'); assert.equal(button.textContent, 'full ascii');
     events.keydown(key); assert.equal(look, 'photo');
     panel.open('spotify'); await settle(); assert.ok(root.classes.has('lib-half'));

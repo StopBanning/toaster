@@ -108,8 +108,10 @@ test('the half look follows the shared setting on an artist page and its albums:
     assert.match(parts['.lib-keys span'].innerHTML, /shift\+C cover/);
     assert.match(parts['.lib-list'].innerHTML, /"01 [^"]+",/, 'its songs are written as code');
     events.keydown(shiftC); await settle();
-    assert.equal(look, 'chars', 'Shift+C switches it on the artist page');
-    assert.equal(root.classes.has('lib-half'), false); assert.equal(button.textContent, 'full ascii');
+    assert.equal(look, 'none', 'Shift+C switches it on the artist page: half, then no ascii');
+    assert.equal(root.classes.has('lib-half'), false); assert.ok(root.classes.has('lib-bare')); assert.equal(button.textContent, 'no ascii');
+    events.keydown(shiftC); await settle();
+    assert.equal(look, 'chars'); assert.equal(root.classes.has('lib-bare'), false); assert.equal(button.textContent, 'full ascii');
     events.keydown(shiftC); await settle();
     assert.equal(look, 'photo');
     panel.state.cursor.spotify = panel.rows().findIndex((r) => r.kind === 'coll');

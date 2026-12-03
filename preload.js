@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('nc', {
   setWidget: (on) => ipcRenderer.invoke('win:widget', on),
   onWidget: (fn) => ipcRenderer.on('win:widget', (_e, on) => fn(on)),
   setTitleBar: (color, symbolColor) => ipcRenderer.invoke('win:titlebar', color, symbolColor),
+  beatOut: (report) => ipcRenderer.invoke('beat:out', report), // (Ctrl+K "beat out to Lights Hub": renderer/beat-out.js)
   onNowPlaying: (fn) => ipcRenderer.on('nowplaying', (_e, info) => fn(info)),
   onWindowShown: (fn) => ipcRenderer.on('win:shown', (_e, shown) => fn(shown)),
   onFullScreen: (fn) => ipcRenderer.on('win:full', (_e, on) => fn(on)),
