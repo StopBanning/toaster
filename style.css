@@ -1422,3 +1422,6 @@ html.darwin:not(.full) #library.titlebar .lib-top { padding-left: max(0px, calc(
 
 /* (Safari and Firefox on a computer: system audio greyed out, its reason beside it) */
 #menu button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* (the website, until ▶ play code has been pressed once: the bars stay up while music plays, so the button the sheet names can be found) */
+html.pc-fresh body.live header { opacity: 1; }

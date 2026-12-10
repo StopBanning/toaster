@@ -373,6 +373,7 @@ function detach() {
 
 let ear = null; // (a promise of it, once made)
 function attach(node, source, label) {
+  markFirst('played');
   // (the names a file read before it started, if this is that file: see useFile)
   fileTags = source === 'file' && pendingTags?.name === label ? pendingTags.tags : null;
   pendingTags = null;
@@ -1238,6 +1239,10 @@ function nextScene() {
 // (a copy starts from the live page's: rolled here, it would be rolled from this page's own seed, before the take's is set)
 let autoScene = Number.isInteger(TAKE?.autoScene) ? TAKE.autoScene : Math.floor(clock.rng('auto-scene', 0)() * 64), autoSceneAt = -99;
 const autoScenes = () => scenery.scenes;
+// (what this visitor has done once, kept apart from the settings: played something, pressed play code. HN, Dec 10: a stranger
+// who left before playing and came back lost the first scene; play code faded with the header before it was ever pressed)
+const firsts = (() => { try { return JSON.parse(localStorage.getItem('toaster-firsts')) || {}; } catch { return {}; } })();
+const markFirst = (k) => { if (firsts[k] || WIDGET || TAKE) return; firsts[k] = true; try { localStorage.setItem('toaster-firsts', JSON.stringify(firsts)); } catch { /* ignore */ } };
 let firstSceneHold = false;
 let firstThemed = false;
 let firstNoBlocks = false;   // (and no code blocks over them, the reel's look: also only until the scene moves on or the code look is picked, never saved)
@@ -1764,6 +1769,7 @@ function openStrudelLink(url, rebuilt, bars = 0, age = 0) {
 // Shift+O opens the live code in the default browser (openInStrudel). Without the app (the website) O is the live code, as it always was.
 let makingForO = false;
 async function openSong() {
+  markFirst('pc'); document.documentElement.classList.remove('pc-fresh');
   if (makingForO) return;
   // (a browser tab has no app to rebuild with: O is the live code there. The website's nc has a saveSong too (X downloads the
   // .mid and .txt), so the website is told by its platform, not by saveSong: HN, Dec 10, a visitor's O rebuilt and downloaded a .txt)
@@ -1990,7 +1996,7 @@ function renderGrid() {
   // waiting for. From Astra's review, Nov 7: 'help before the beat locks')
   const pre = !state.node ? `no sound yet: play a song (${K('source')} picks where it listens)`
     : eng.silent ? 'no sound yet: play something'
-    : eng.tempo.provisional ? `a beat at ~${Math.round(eng.tempo.provisional.bpm)} bpm · finding bar one...` : 'hearing it · finding the beat...';
+    : eng.tempo.provisional ? `a beat at ~${Math.round(eng.tempo.provisional.bpm)} bpm · finding bar one...` : state.source === 'demo' ? 'hearing it · finding the beat...' : 'hearing it · finding the beat (a real song takes about 20 s)...';
   const status = locked ? `    bar ${eng.bar + 1} · step ${eng.step + 1}/16` : `    ${pre}`;
   html += `<span class="dim">${status}</span>`;
   if (html !== gridHtml) {
@@ -2704,7 +2710,7 @@ function drawFrame(t) {
 const run = (fn) => () => fn().catch(showError);
 $('go-system').onclick = run(useSystem);
 $('go-demo').onclick = run(useDemo);
-$('go-demo-hero').onclick = () => $('go-demo').click(); // (a page's first visit: the same demo, as the one big first click)
+$('go-demo-hero').onclick = () => { const b = $('go-demo-hero'), was = b.textContent; b.textContent = '▶ starting…'; setTimeout(() => { b.textContent = was; }, 6000); $('go-demo').click(); }; // (a page's first visit: the same demo, as the one big first click)
 $('go-file').onclick = () => $('file').click();
 $('go-input').onclick = run(chooseInput);
 $('go-mic').onclick = run(() => useInput(null)); // (a phone or a tablet: its microphone at once, in the tap, as iOS needs)
@@ -3004,8 +3010,10 @@ let byKey = new Map();
 // handheld screen and theme, the camera's mirror, the player bar, and the bug and misread reports.
 const sceneName = (scene) => SCENE_NAMES[scene] || scene;
 const screenName = (screen) => SCREEN_NAMES[screen] || screen;
+const inBrowserNow = () => !window.nc || window.nc.platform === 'web';
 const paletteEntries = () => [
   ...actionCommands(ACTIONS, K),
+  ...(inBrowserNow() ? [{ id: 'get-app', name: 'get the desktop app', aliases: ['download', 'app', 'install', 'mac', 'windows'], run: () => window.open('https://github.com/StopBanning/toaster#get-it', '_blank', 'noopener') }] : []),
   { id: 'help', name: 'help: the keys and how it works', key: '?', aliases: ['help', 'how', 'tutorial', 'keys', 'guide'], run: () => $('help').showModal() },
   ...scenery.scenes.map((scene) => ({
     id: 'scene:' + scene, name: sceneName(scene).replace(/^the /, ''), aliases: scene === 'koi' ? ['koi pond'] : [],
@@ -3553,7 +3561,7 @@ window.nc?.version?.().then((v) => {
 });
 
 loadSettings();
-if (state.firstRun && state.sceneryScene === 'auto' && !TAKE && !WIDGET) {   // (the first scene a first-time visitor sees: the sharks, not one of eleven at random)
+if ((state.firstRun || ((!window.nc || window.nc.platform === 'web') && !firsts.played && VISUALS[state.visual] === 'scenery')) && state.sceneryScene === 'auto' && !TAKE && !WIDGET) {   // (the first scene a first-time visitor sees: the sharks, not one of eleven at random)
   const i = autoScenes().indexOf('sharks');
   if (i >= 0) { autoScene = i; firstSceneHold = true; firstThemed = true; firstNoBlocks = true; }
 }
@@ -3600,6 +3608,7 @@ applyCard();
 // the first time Toaster opens, a word on where to start (it's already listening to the PC)
 window.nc?.onFullScreen?.((on) => document.documentElement.classList.toggle('full', !!on));
 const inBrowser = !window.nc || window.nc.platform === 'web';
+if (inBrowser && !firsts.pc && !WIDGET && !TAKE) document.documentElement.classList.add('pc-fresh');   // (the bars stay up while music plays until ▶ play code has been pressed once)
 if (state.firstRun && !inBrowser) setTimeout(() => showNotice(`Toaster is listening to whatever your ${onMac() ? 'Mac' : 'PC'} plays and writing it as code. ${K('export')} rebuilds the song from its own sounds, ${K('strudel')} plays it in strudel.cc. ? shows the keys; ${K('source')} picks another source.`), 2500);
 // ...and if nothing has played by 20 seconds in, the demo beat on offer, as the site's welcome leads with it: with nothing
 // playing, a first launch was that note, then a page saying "listening" and nothing to do. Once, and only while the system's
