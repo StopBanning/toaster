@@ -1411,3 +1411,6 @@ html.darwin:not(.full) #library.titlebar .lib-top { padding-left: max(0px, calc(
 /* (the website on a phone held upright: the drum grid and the chord box would bury the code and the scene on a small screen, so
    they stay out; a desktop, a tablet and the app's vertical window keep them. Colin, Nov 7, from a newcomer's first 30 seconds) */
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) { #grid, #roll { display: none !important; } }
+
+/* (Safari and Firefox on a computer: system audio greyed out, its reason beside it) */
+#menu button:disabled { opacity: .45; cursor: not-allowed; }

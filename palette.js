@@ -32,12 +32,18 @@ export const ACTION_NAMES = {
   hide: 'hide header and footer', code: 'hide the code', full: 'fullscreen',
 };
 
+// (the words a stranger types: HN, Dec 10, 'hear' or 'file' found nothing)
+const ACTION_ALIASES = {
+  rec: ['rec', 'recording'],
+  strudel: ['play code', 'hear the code', 'hear', 'listen', 'play', 'code'],
+  source: ['file', 'audio file', 'mic', 'microphone', 'demo', 'start', 'youtube', 'spotify', 'music', 'song', 'system audio', 'radio'],
+};
 export function actionCommands(actions, keyOf) {
   return actions.map((a) => ({
     id: 'action:' + a.id,
     name: ACTION_NAMES[a.id] || a.id,
     key: keyOf(a.id),
-    aliases: a.id === 'rec' ? ['rec', 'recording'] : [],
+    aliases: ACTION_ALIASES[a.id] || [],
     run: a.run,
   }));
 }

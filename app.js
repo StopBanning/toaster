@@ -3004,6 +3004,7 @@ const sceneName = (scene) => SCENE_NAMES[scene] || scene;
 const screenName = (screen) => SCREEN_NAMES[screen] || screen;
 const paletteEntries = () => [
   ...actionCommands(ACTIONS, K),
+  { id: 'help', name: 'help: the keys and how it works', key: '?', aliases: ['help', 'how', 'tutorial', 'keys', 'guide'], run: () => $('help').showModal() },
   ...scenery.scenes.map((scene) => ({
     id: 'scene:' + scene, name: sceneName(scene).replace(/^the /, ''), aliases: scene === 'koi' ? ['koi pond'] : [],
     run: () => { state.sceneryScene = scene; state.sceneryTheme = false; setVisual(VISUALS.indexOf('scenery')); flashStatus('scene: ' + sceneName(scene)); },
@@ -3628,6 +3629,11 @@ if (inBrowser && !TAKE) {
     document.documentElement.classList.add('mic-first');
     const device = !touchOnly ? 'computer' : Math.min(screen.width, screen.height) < 600 ? 'phone' : 'tablet';   // (600: where a tablet starts, as Android counts it)
     document.querySelectorAll('#menu .device').forEach((el) => { el.textContent = device; });
+  } else if (/Firefox\//.test(navigator.userAgent) || (/Version\/\d+.*Safari/.test(navigator.userAgent) && !/Chrome|Chromium|Edg\//.test(navigator.userAgent))) {
+    // (Safari and Firefox share a screen but never its sound: said here, before the share box, not after it)
+    $('go-system').disabled = true;
+    const why = $('go-system').nextElementSibling?.querySelector('.os-web');
+    if (why) why.textContent = (/Firefox\//.test(navigator.userAgent) ? 'Firefox' : 'Safari') + " can't share a tab's sound: open this page in Chrome or Edge, or play the song out loud and use audio input";
   }
   showMenu();
 }
