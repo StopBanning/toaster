@@ -143,7 +143,7 @@
   <button id="b-card" data-act="card" data-title="Now-playing ID card: off, on, big" title="Now-playing ID card: off, on, big (N)">card</button>
   <button id="b-cam" class="grp" data-act="cam" data-title="Webcam: off, on, big eyes, ASCII" title="Webcam: off, on, big eyes, ASCII (C)">cam</button>
   <button id="b-rec" class="grp" data-act="rec" data-title="Record a video of the window, with the sound" title="Record a video of the window, with the sound (M)">● rec</button>
-  <button id="b-strudel" data-act="strudel" data-title="Hear the song rebuilt from its own sounds in Strudel (rebuilds it first if needed); with Shift, the live code" title="Hear the song rebuilt from its own sounds in Strudel (rebuilds it first if needed); with Shift, the live code (O)">strudel ↗</button>
+  <button id="b-strudel" data-act="strudel" data-title="Open this code in Strudel, where you can play it and change it" title="Open this code in Strudel, where you can play it and change it (O)">▶ <span class="pc-play">play </span>code</button>
   <button id="b-mini" class="grp" data-act="mini" data-title="Mini player: a small window in the corner, over everything else" title="Mini player: a small window in the corner, over everything else (W)">mini</button>
   <button id="b-layout" class="wide-only" data-act="layout" data-title="Vertical layout for TikTok/Shorts" title="Vertical layout for TikTok/Shorts (L)">9:16</button>
   <button id="b-help" class="grp" title="Keys and how it works">?</button>
@@ -201,7 +201,7 @@
     <h1>toaster <small class="ver"></small></h1>
     <p class="sub">turns whatever's playing into live code</p>
     <div class="opts">
-      <button id="go-demo-hero" class="hero os-web-b">▶ hear it on a demo song</button><span class="hero-note os-web-b">no mic or account needed: a built-in beat plays and its code writes itself</span>
+      <button id="go-demo-hero" class="hero os-web-b">▶ hear it on a demo song</button><span class="hero-note os-web-b">no mic or account needed: a built-in beat plays and its code writes itself</span><span class="hero-note os-web-b">the song keeps playing while its code is written beside it; to hear the code itself, press ▶ play code</span>
       <span class="own os-web-b">or play your own music:</span>
       <button id="go-mic" class="os-mic">◉ use your mic</button><span class="os-mic">play the song out loud near your <span class="device">phone</span></span>
       <button id="go-system">▶ system audio</button><span><span class="os-desk">everything playing on this <span class="os-win">PC</span><span class="os-mac">Mac</span> (Spotify, YouTube, anything)</span><span class="os-web">a tab's sound, or your whole screen's: pick it in the browser's box and turn on sharing its audio</span></span>
@@ -216,7 +216,7 @@
     <button id="menu-close" class="menu-close">✕ close</button>
   </div>
 </div>
-<input type="file" id="file" accept="audio/*" hidden />
+<input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg" hidden />
 
 <dialog id="devices">
   <h2>choose an audio input</h2>

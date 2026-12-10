@@ -373,9 +373,11 @@ footer .keys { color: var(--dim); white-space: nowrap; overflow: hidden; text-ov
    (every one has a key, in the footer and the help), so the rest never run under the window's own
    buttons */
 @media (max-width: 1100px) { header .appname { display: none; } }
-@media (max-width: 1000px) { #b-strudel, #b-glass, #b-blocks { display: none; } }
+/* (the website keeps "play code" on every width: on a phone it is the only way to hear the code, HN Dec 10) */
+@media (max-width: 1000px) { #b-glass, #b-blocks { display: none; } }
 @media (max-width: 820px) { #b-orb, #b-card, #b-layout { display: none; } }
 @media (max-width: 640px) {
+  #b-strudel .pc-play { display: none; } /* ("▶ code": the whole header fits on a phone) */
   #b-visual { display: none; } /* (rec stays: the vertical layout is this narrow) */
   header { padding-left: 6px; padding-right: 6px; }
   header > button { padding-left: 4px; padding-right: 4px; flex-shrink: 0; }
