@@ -1,5 +1,7 @@
 # Toaster
 
+**A music visualizer that writes what it hears as live code.**
+
 Toaster hears whatever is playing on your Mac or PC (Spotify, YouTube, anything) and writes it out as live
 [Strudel](https://strudel.cc) code in front of you: named lines typed into a blank window, lighting up as they play.
 Around the code, the song plays out as dominoes, little worlds, a handheld rhythm game, or your own webcam, worked with
