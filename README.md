@@ -13,7 +13,7 @@ your hands. Toaster, as in Toaster Strudel.
 drummer would. It catches every hit and sorts it: a low thump is the kick, a snap is the clap, a tick is the hi-hat.
 From where the hits land it finds the tempo and the bar lines, and from the low notes and the harmony it works out the
 bass line, the chords and the key. Everything it's sure of gets typed in as a line of Strudel code that lights up as it
-plays, and it keeps rewriting as the song moves. No AI in the live listening. It's a live sketch of the song, not a perfect copy.
+plays, and it keeps rewriting as the song moves. The live listening uses no AI, just signal processing. It's a live sketch of the song, not a perfect copy.
 
 ## Start here
 
