@@ -378,12 +378,13 @@ footer .keys { color: var(--dim); white-space: nowrap; overflow: hidden; text-ov
 @media (max-width: 820px) { #b-orb, #b-card, #b-layout { display: none; } }
 @media (max-width: 640px) {
   #b-strudel .pc-play { display: none; } /* ("▶ code": the whole header fits on a phone) */
+  #b-strudel { margin-left: 3px; } /* (apart from rec, not one joined button) */
   #b-visual { display: none; } /* (rec stays: the vertical layout is this narrow) */
   header { padding-left: 6px; padding-right: 6px; }
   header > button { padding-left: 4px; padding-right: 4px; flex-shrink: 0; }
   header > button.grp { margin-left: 4px; }
   /* A long status yields space to the controls, not the other way round. */
-  header #status { min-width: 0; max-width: 52px; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; padding-right: 4px; letter-spacing: 0; }
+  header #status { min-width: 0; max-width: 48px; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; padding-right: 4px; letter-spacing: 0; }
   /* ...but while X works (body.exporting: pulling the voice out, rebuilding), its steps are the news: the status takes the
      header, whole, and the buttons step aside till it's done (their keys still work). The 9:16 window read "PULL…". */
   body.exporting header #status { max-width: none; overflow: visible; }

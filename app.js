@@ -1238,11 +1238,13 @@ function nextScene() {
 // (a copy starts from the live page's: rolled here, it would be rolled from this page's own seed, before the take's is set)
 let autoScene = Number.isInteger(TAKE?.autoScene) ? TAKE.autoScene : Math.floor(clock.rng('auto-scene', 0)() * 64), autoSceneAt = -99;
 const autoScenes = () => scenery.scenes;
+let firstSceneHold = false;   // (set after the settings load: a first-time visitor opens on the sharks, HN Dec 10, Colin's pick)
 const sceneShown = () => (state.sceneryScene === 'auto' ? autoScenes()[autoScene % autoScenes().length] : state.sceneryScene);
 function nextAutoScene() {
   const t = nowSec();
   if (t - autoSceneAt < 20) return; // (a new source and the engine can both say so, for one song)
   autoSceneAt = t;
+  if (firstSceneHold) { firstSceneHold = false; return; }   // (a first visit's first source keeps the scene it opened on)
   autoScene++;
 }
 function setStrength(i, say) {
@@ -3543,6 +3545,10 @@ window.nc?.version?.().then((v) => {
 });
 
 loadSettings();
+if (state.firstRun && state.sceneryScene === 'auto' && !TAKE && !WIDGET) {   // (the first scene a first-time visitor sees: the sharks, not one of eleven at random)
+  const i = autoScenes().indexOf('sharks');
+  if (i >= 0) { autoScene = i; firstSceneHold = true; }
+}
 if (WIDGET) {
   Object.assign(state, { blocks: true, blockLook: 'game', visual: VISUALS.indexOf('off'), codeHidden: true, card: false, cardV: false, orb: false, glass: false, crt: false, firstRun: false });
   document.documentElement.classList.add('widget'); document.body.classList.add('widget');
