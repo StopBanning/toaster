@@ -1238,13 +1238,15 @@ function nextScene() {
 // (a copy starts from the live page's: rolled here, it would be rolled from this page's own seed, before the take's is set)
 let autoScene = Number.isInteger(TAKE?.autoScene) ? TAKE.autoScene : Math.floor(clock.rng('auto-scene', 0)() * 64), autoSceneAt = -99;
 const autoScenes = () => scenery.scenes;
-let firstSceneHold = false;   // (set after the settings load: a first-time visitor opens on the sharks, HN Dec 10, Colin's pick)
+let firstSceneHold = false;
+let firstThemed = false;   // (and those first sharks in the theme's colours, the blue-screen water: only until the scene moves on, never saved)   // (set after the settings load: a first-time visitor opens on the sharks, HN Dec 10, Colin's pick)
 const sceneShown = () => (state.sceneryScene === 'auto' ? autoScenes()[autoScene % autoScenes().length] : state.sceneryScene);
 function nextAutoScene() {
   const t = nowSec();
   if (t - autoSceneAt < 20) return; // (a new source and the engine can both say so, for one song)
   autoSceneAt = t;
   if (firstSceneHold) { firstSceneHold = false; return; }   // (a first visit's first source keeps the scene it opened on)
+  firstThemed = false;
   autoScene++;
 }
 function setStrength(i, say) {
@@ -2626,7 +2628,7 @@ function drawFrame(t) {
   else if (mode === 'chrome') chrome.draw(t, eng, { song: currentSong(), calm: state.calm, collage: state.chromeCollage });
   else if (mode === 'spaghetti') spaghetti.draw(t, eng, { col, calm: state.calm, offset: syncOffset(), picture: songArt(), endless: state.spaghettiKind === 'endless' });
   else if (mode === 'spectrogram') spectro.draw(t, eng, { theme: THEMES[state.theme], themed: state.spectroTheme, offset: syncOffset(), stops: THEMES[state.theme] === 'dynamic' ? themeLook?.terrain || heatStops(col.fg) : null });
-  else if (mode === 'scenery') scenery.draw(t, eng, { col, offset: syncOffset(), colours: state.sceneryTheme ? 'theme' : 'own', palette: themeLook?.scene || null, strength: STRENGTHS[state.strength][1], scene: sceneShown(), open: state.codeHidden });
+  else if (mode === 'scenery') scenery.draw(t, eng, { col, offset: syncOffset(), colours: state.sceneryTheme || (firstThemed && state.sceneryScene === 'auto') ? 'theme' : 'own', palette: themeLook?.scene || null, strength: STRENGTHS[state.strength][1], scene: sceneShown(), open: state.codeHidden });
   else if (mode === 'lanes') lanes.draw(t, eng, col, syncOffset());
   else if (mode === 'cuts') cuts.draw(t, eng, col, syncOffset(), state.calm, { lines: lineTexts(), cam: cam.frame, art: songArt() });
   // (a background still compiling, the window black: the field of glyphs over it, see wait.js)
@@ -3547,7 +3549,7 @@ window.nc?.version?.().then((v) => {
 loadSettings();
 if (state.firstRun && state.sceneryScene === 'auto' && !TAKE && !WIDGET) {   // (the first scene a first-time visitor sees: the sharks, not one of eleven at random)
   const i = autoScenes().indexOf('sharks');
-  if (i >= 0) { autoScene = i; firstSceneHold = true; }
+  if (i >= 0) { autoScene = i; firstSceneHold = true; firstThemed = true; }
 }
 if (WIDGET) {
   Object.assign(state, { blocks: true, blockLook: 'game', visual: VISUALS.indexOf('off'), codeHidden: true, card: false, cardV: false, orb: false, glass: false, crt: false, firstRun: false });
