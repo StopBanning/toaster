@@ -2816,8 +2816,10 @@ $('b-rec').onclick = () => toggleRecording();
 $('b-layout').onclick = () => toggleLayout();
 $('b-mini').onclick = () => (gameShowing() && window.nc?.setWidget ? window.nc.setWidget(true) : toggleMini());
 $('b-help').onclick = () => $('help').showModal();
-// The help's pages: keys (the one it opens on), settings, what's new, how it works; the one last looked at stays for next time
-// it opens. (It was all four down one long scroll: the settings were under two paragraphs, the keys under the settings.)
+// The help's pages: start (the one it opens on: five lines on where to begin), keys, settings, what's new, how it works; the
+// one last looked at stays for next time it opens. (It was all four down one long scroll: the settings were under two
+// paragraphs, the keys under the settings. Then it opened on the keys, a wall of them, and a stranger who pressed ? on
+// HN, Dec 10, learned nothing fast: so start.)
 // Only what shows changes (style.css, #help[data-tab]); the arrows move between the tabs when one has the focus.
 function helpTab(name) {
   const h = $('help');
@@ -2831,7 +2833,7 @@ $('help').querySelector('.help-tabs').onkeydown = (e) => {
   const all = [...e.currentTarget.querySelectorAll('button')], to = all[(all.indexOf(document.activeElement) + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
   e.preventDefault(); helpTab(to.dataset.tab); to.focus();
 };
-helpTab('keys');
+helpTab('start');
 
 $('rename-form').addEventListener('submit', () => {
   const title = $('rename-title').value.trim(), artist = $('rename-artist').value.trim();
