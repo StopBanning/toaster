@@ -3228,7 +3228,7 @@ function footerKeys() {
   const word = (f) => (f[0] === 'code' ? codeNext() : f[f.length - 1]);
   const parts = FOOTER.map((f) => (f[0] === 'strength' ? (nextWhat() ? `${K('strength')} ${nextWhat()}` : null) : `${f.slice(0, -1).map(K).join(' ')} ${word(f)}`));
   // (first, the way to everything by name: the palette, which was only told of in the help)
-  const find = `${document.documentElement.classList.contains('darwin') ? '⌘K' : 'Ctrl+K'} find anything`;
+  const find = `${document.documentElement.classList.contains('mac-words') ? '⌘K' : 'Ctrl+K'} find anything`;   // (⌘K on a Mac in a browser too: boot.js)
   document.querySelector('footer .keys').textContent = [find, ...parts.filter(Boolean), '? all keys'].join(' · ');
 }
 // The bars fade while a song plays (body.live), so the picture has the window; a moving mouse is someone looking for a

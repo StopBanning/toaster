@@ -460,8 +460,9 @@ body.mini.game-on #code { display: none; }
 /* macOS draws the traffic lights in the header's left, and has no caption buttons on the
    right. Fullscreen hides the lights, so the gap goes with them. */
 .os-mac { display: none; }
-html.darwin .os-mac { display: inline; }
-html.darwin .os-win { display: none; }
+/* (the Mac's words go by mac-words, boot.js: on a Mac in a browser too, where the layout stays a browser's) */
+html.mac-words .os-mac { display: inline; }
+html.mac-words .os-win { display: none; }
 /* in a browser, the browser's wording for where the sound comes from */
 .os-web { display: none; }
 html.web .os-web { display: inline; }
