@@ -1758,7 +1758,12 @@ function openStrudelLink(url, rebuilt, bars = 0, age = 0) {
 let makingForO = false;
 async function openSong() {
   if (makingForO) return;
-  if (!window.nc?.saveSong) { openInStrudel(); return; }   // (a browser tab has no app to rebuild with)
+  // (a browser tab has no app to rebuild with: O is the live code there. The website's nc has a saveSong too (X downloads the
+  // .mid and .txt), so the website is told by its platform, not by saveSong: HN, Dec 10, a visitor's O rebuilt and downloaded a .txt)
+  if (!window.nc?.saveSong || window.nc?.platform === 'web') {
+    if (!state.source) { showNotice('Nothing is playing yet: start the demo or your own music, then press ▶ play code to hear its code in Strudel.'); return; }
+    openInStrudel(); return;
+  }
   if (exporting) { flashStatus('still exporting: press O again when it has finished'); return; }
   makingForO = true;
   try {
@@ -3545,11 +3550,13 @@ if (WIDGET) {
 }
 $('radio-url').value = state.radio;
 newsRows();
-if (!window.nc?.saveSong) {   // (the website has no app to rebuild with: O is the live code there, and its words say that, not what the app's O does)
-  $('b-strudel').dataset.title = 'Open this code in Strudel, in your browser';
+if (!window.nc?.saveSong || window.nc?.platform === 'web') {   // (the website has no app to rebuild with: O is the live code there, and its words say that, not what the app's O does)
+  $('b-strudel').dataset.title = 'Open this code in Strudel, where you can play it and change it';
   const row = document.querySelector('#help tr[data-act="strudel"]');
   if (row) row.lastElementChild.textContent = 'open the code in Strudel';
   $('help-shift-o')?.remove();
+}
+if (!window.nc?.saveSong) {
   const x = document.querySelector('#help tr[data-act="export"]');   // (exporting works in the app, not in a browser)
   if (x) x.lastElementChild.textContent = 'export the song (in the app)';
 }
