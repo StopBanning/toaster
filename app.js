@@ -1047,7 +1047,7 @@ eng.on.drop = (pressed = false) => {
   if (VISUALS[state.visual] === 'chrome') chrome.splash(state.calm);
   if (VISUALS[state.visual] === 'fire') fire.drop(t);
   portal.drop(t, eng.tempo.P || 0.5); // (the glass: you, back in view for a beat)
-  if (state.blocks && state.blockLook === 'game') punch.drop(t, eng.tempo.P);
+  if (blocksShown() && state.blockLook === 'game') punch.drop(t, eng.tempo.P);
   if (state.crt && !state.calm) { replay(document.body, 'jolt'); crtStatic(); }
   const mode = DROPS[state.drop];
   // a bar's length in seconds; half a second a beat if the tempo isn't known yet
@@ -1239,14 +1239,16 @@ function nextScene() {
 let autoScene = Number.isInteger(TAKE?.autoScene) ? TAKE.autoScene : Math.floor(clock.rng('auto-scene', 0)() * 64), autoSceneAt = -99;
 const autoScenes = () => scenery.scenes;
 let firstSceneHold = false;
-let firstThemed = false;   // (and those first sharks in the theme's colours, the blue-screen water: only until the scene moves on, never saved)   // (set after the settings load: a first-time visitor opens on the sharks, HN Dec 10, Colin's pick)
+let firstThemed = false;
+let firstNoBlocks = false;   // (and no code blocks over them, the reel's look: also only until the scene moves on or the code look is picked, never saved)
+const blocksShown = () => state.blocks && !firstNoBlocks;   // (and those first sharks in the theme's colours, the blue-screen water: only until the scene moves on, never saved)   // (set after the settings load: a first-time visitor opens on the sharks, HN Dec 10, Colin's pick)
 const sceneShown = () => (state.sceneryScene === 'auto' ? autoScenes()[autoScene % autoScenes().length] : state.sceneryScene);
 function nextAutoScene() {
   const t = nowSec();
   if (t - autoSceneAt < 20) return; // (a new source and the engine can both say so, for one song)
   autoSceneAt = t;
   if (firstSceneHold) { firstSceneHold = false; return; }   // (a first visit's first source keeps the scene it opened on)
-  firstThemed = false;
+  firstThemed = false; firstNoBlocks = false;
   autoScene++;
 }
 function setStrength(i, say) {
@@ -1257,6 +1259,7 @@ function setStrength(i, say) {
 }
 
 function setBlocks(on) {
+  firstNoBlocks = false;
   state.blocks = on;
   if (!on) punch.clear();
   $('b-blocks').classList.toggle('on', on);
@@ -2553,7 +2556,7 @@ const LAYER_ON = {
   field: () => FIELD_VIS.includes(VISUALS[state.visual]),
   asciicam: () => cam.on && state.ascii && !asciiCam.waiting,
   orb: () => state.orb,
-  punch: () => state.blocks,
+  punch: () => blocksShown(),
   segcam: () => cam.on && (state.eyes || CAM_FX[state.camFx] === 'windows'),
   lens: () => cam.on,
   portal: () => cam.on,
@@ -2641,8 +2644,8 @@ function drawFrame(t) {
     setTimeout(() => worlds.warm(), 30000);
   }
   if (state.orb) orb.draw(t, eng, col, syncOffset(), (out, at) => bands(eng, out, 40, 14000, at), storm.orbRect(stageRect()));
-  if (state.blocks) punch.setBackdrop(mode !== 'off');
-  if (state.blocks) punch.draw(t, eng, col, syncOffset(), mode === 'worlds' || mode === 'chrome' || mode === 'spaghetti', state.blockLook, currentSong()?.title, WIDGET ? 'widget' : state.mini, THEMES[state.theme] === 'pink' ? 'pink' : 'blue');
+  if (blocksShown()) punch.setBackdrop(mode !== 'off');
+  if (blocksShown()) punch.draw(t, eng, col, syncOffset(), mode === 'worlds' || mode === 'chrome' || mode === 'spaghetti', state.blockLook, currentSong()?.title, WIDGET ? 'widget' : state.mini, THEMES[state.theme] === 'pink' ? 'pink' : 'blue');
   if (card.shown) card.draw(t, eng, { song: currentSong(), source: state.label, frame: cam.frame, face: meshFace() || cam.face, art: songArt() }, col);
   cam.draw(col, camRect(), { mask: tracker.mask, bar: eng.bar });
   if (dotCamOn()) dotCam.draw(t, { video: cam.video, mask: tracker.mask, rect: camRect(), eng, mirror: cam.mirrored, offset: syncOffset() });
@@ -3549,7 +3552,7 @@ window.nc?.version?.().then((v) => {
 loadSettings();
 if (state.firstRun && state.sceneryScene === 'auto' && !TAKE && !WIDGET) {   // (the first scene a first-time visitor sees: the sharks, not one of eleven at random)
   const i = autoScenes().indexOf('sharks');
-  if (i >= 0) { autoScene = i; firstSceneHold = true; firstThemed = true; }
+  if (i >= 0) { autoScene = i; firstSceneHold = true; firstThemed = true; firstNoBlocks = true; }
 }
 if (WIDGET) {
   Object.assign(state, { blocks: true, blockLook: 'game', visual: VISUALS.indexOf('off'), codeHidden: true, card: false, cardV: false, orb: false, glass: false, crt: false, firstRun: false });
@@ -3575,6 +3578,7 @@ setVisual(state.visual);
 setStrength(state.strength);
 setCamFx(state.camFx);
 setBlocks(state.blocks);
+if (firstThemed) firstNoBlocks = true;   // (setBlocks just above clears it: a first visit opens without the code blocks)
 setOrb(state.orb);
 setGlass(state.glass);
 setCodeHidden(state.codeHidden, state.beatHidden);
