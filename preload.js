@@ -67,6 +67,11 @@ contextBridge.exposeInMainWorld('nc', {
   // artist } or null) for each new one; and a song's cover from the iTunes Store, as the picture's
   // bytes (null: none found).
   radioTitles: (url) => ipcRenderer.invoke('radio:titles', url),
+  // A pasted YouTube link (renderer/youtube-link.js): open the video in YouTube's own player window (then the page's next getDisplayMedia hears that
+  // window), close it again, and what the player says: { kind: 'state' | 'error' | 'page' | 'named' | 'closed', ... }.
+  youtubeOpen: (id, start = 0) => ipcRenderer.invoke('youtube:open', id, start),
+  youtubeClose: () => ipcRenderer.invoke('youtube:close'),
+  onYoutube: (fn) => ipcRenderer.on('youtube:event', (_e, event) => fn(event)),
   onRadioTitle: (fn) => ipcRenderer.on('radio:title', (_e, song) => fn(song)),
   radioCover: (artist, title) => ipcRenderer.invoke('radio:cover', artist, title),
   // The player bar: play and pause, next or previous on the system's own player (who: 'music' or 'spotify' on a Mac,

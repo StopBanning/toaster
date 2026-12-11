@@ -88,7 +88,7 @@ function player() {
   const takeRec = { id: null, changes: [] };
   const context = {
     state, eng, Audio, picking: 0, detach: () => { log.detached++; }, showMenu() {}, restingStatus: () => '',
-    ac: { resume: async () => {}, createMediaElementSource: () => node, destination: {} },
+    ac: { resume: async () => {}, createMediaElementSource: () => node, destination: {} }, songOut: {},
     attach: (n, source, label) => { log.attached.push(source); state.node = n; state.source = source; state.label = label; },
     $: el, document: { body: el() }, nowSec: () => clock.t, takeRec, TAKE_RUNUP: 30,
   };

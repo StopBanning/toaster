@@ -242,9 +242,11 @@ export function ident(name) {
 const EXTRA = '(?:feat\\b\\.?|ft\\b\\.?|featuring\\b|with\\b|from\\b|prod\\b\\.?|produced\\b|official\\b|explicit\\b|clean\\b|deluxe\\b|bonus\\b|\\d{4} remaster|remaster|radio edit|album version|single version|mono\\b|stereo\\b|lyric|visuali[sz]er|audio\\b)';
 const EXTRA_GROUP = new RegExp(`\\s*[(\\[]\\s*${EXTRA}[^)\\]]*[)\\]]`, 'giu');
 const EXTRA_TAIL = new RegExp(`\\s+[-\\u2013\\u2014]\\s+${EXTRA}.*$`, 'iu');
+// and a feature written with no brackets, as YouTube titles have it: "Bangarang feat. Sirah", "Song ft. A & B" (only with its dot, and only after a space)
+const BARE_FEAT = /\s+(?:feat|ft)\.\s+.*$/iu;
 export function dropExtras(title) {
   const t = String(title || '');
-  const cut = t.replace(EXTRA_GROUP, '').replace(EXTRA_TAIL, '').trim();
+  const cut = t.replace(EXTRA_GROUP, '').replace(EXTRA_TAIL, '').replace(BARE_FEAT, '').trim();
   return cut || t;
 }
 export function cleanTitle(title) {
@@ -262,11 +264,15 @@ const slider = (v, lo, hi) => ({ text: `slider(${v}, ${lo}, ${hi})`, slider: [lo
 
 // With the chords pumping under the kick (sidechain), the kick ducks the bass line's orbit (2)
 // and the chords' (3): .duck("2:3").
+// The kit the song's drums sound most like (kit.js): the bank every drum line names, the 909 until it has heard enough kicks to say.
+// The fallback is spelled out, not imported: tests load this file as a data: URL, where './kit.js' cannot resolve
+// (tools/kit.test.mjs checks it equals kit.js FALLBACK).
+const bankOf = (eng) => eng?.kit?.bank || 'RolandTR909';
 const DRUMS = {
-  bd: { label: 'kick', token: 'bd', tail: (k, eng) => '.bank("RolandTR909")' + (eng.ducking ? `.duck("2:3").duckdepth(${fmt(eng.duckDepth)})` : '') },
-  sd: { label: 'clap', token: 'cp', tail: () => '.bank("RolandTR909").room(.2)' },
-  hhc: { label: 'hhc', token: 'hh', tail: (k) => `.bank("RolandTR909").gain(${fmt(k.hhGain)})` },
-  hho: { label: 'hho', token: 'oh', tail: () => '.bank("RolandTR909").gain(.4)' },
+  bd: { label: 'kick', token: 'bd', tail: (k, eng) => `.bank("${bankOf(eng)}")` + (eng.ducking ? `.duck("2:3").duckdepth(${fmt(eng.duckDepth)})` : '') },
+  sd: { label: 'clap', token: 'cp', tail: (k, eng) => `.bank("${bankOf(eng)}").room(.2)` },
+  hhc: { label: 'hhc', token: 'hh', tail: (k, eng) => `.bank("${bankOf(eng)}").gain(${fmt(k.hhGain)})` },
+  hho: { label: 'hho', token: 'oh', tail: (k, eng) => `.bank("${bankOf(eng)}").gain(.4)` },
 };
 const lastBody = {};
 
@@ -321,7 +327,7 @@ export function buildLines(eng, meta, t) {
   // (no kick for two bars while the music plays on; one bar came and went with every missed kick)
   const bar = T.locked ? 240 / T.bpm : 0;
   const section = !T.locked || eng.silent ? '' : t - eng.lastDrop < 4 * bar ? 'drop' : t - eng.lastKick > 2 * bar ? 'breakdown' : '';
-  out.tempo = plain(T.locked ? `setcpm(${T.shown}/4)${section ? '  // ' + section : ''}` : eng.silent ? '// waiting for sound...' : T.provisional ? `// pulse ~${Math.round(T.provisional.bpm)} bpm; finding bar one...` : '// setcpm(?)  finding the beat...');
+  out.tempo = plain(T.locked ? `setcpm(${T.shown}/4)${section ? '  // ' + section : ''}` : eng.silent ? '// waiting for sound...' : eng.free?.n > 0 ? `setcpm(${Math.round(60 / eng.free.win)})  // no steady beat: a chord every ${eng.free.win} s` : T.provisional ? `// pulse ~${Math.round(T.provisional.bpm)} bpm; finding bar one...` : '// setcpm(?)  finding the beat...');
   out.scale = plain(eng.key ? `const scale = "${NOTES[eng.key.root]}:${eng.key.mode}"` : '// const scale = "?"');
 
   const k = eng.knobs;

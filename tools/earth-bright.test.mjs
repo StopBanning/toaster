@@ -24,7 +24,7 @@ test('the glass panes tint harder and show less through, by how pale; 0 changes 
   assert.match(post, /setPale\(k\) \{ paleBehind = Math\.max\(0, Math\.min\(1, k\)\); \}/);
 });
 
-test('the app feeds it from the Earth view only, eased, and 0 in every other view', () => {
-  assert.match(app, /const want = mode === 'earth' \? Math\.max\(0, Math\.min\(1, \(earth\.luma - 0\.11\) \/ 0\.11\)\) : 0;/);
+test('the app feeds it from the Earth view only, eased, 1 in the arcs (near-black plates) and 0 in every other view', () => {
+  assert.match(app, /const want = mode === 'earth' \? Math\.max\(0, Math\.min\(1, \(earth\.luma - 0\.11\) \/ 0\.11\)\) : mode === 'arcs' \? 1 : 0;/); // (the arcs: near-black plates, so the panes tint hard)
   assert.match(app, /post\.setPale\(paleEase\);/);
 });

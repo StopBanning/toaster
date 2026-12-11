@@ -4,6 +4,17 @@
 // it's shown once, in a "toaster updated" box (what came in since the version last opened); the
 // help keeps the last few versions' at its top.
 export const NEWS = [
+  { version: '0.5.14', items: [
+    { act: 'source', text: "in the app, paste a YouTube link into the start sheet or Ctrl+K and Toaster listens to it, played in YouTube's own small player window: it takes only what that player plays (no download), closing the window ends it, and when YouTube refuses a video it says why and how to share a browser tab's sound instead" },
+    { key: 'Ctrl+K', text: "in the app, \"hear\" switches between the song and Toaster's version of it (the code on screen, played with Toaster's own sounds: a rough sketch, not a copy); the pill under the header does the same, on a phone too. It can turn down only a sound Toaster plays itself (a file, the radio, the demo): for another app, a browser tab, the mic or YouTube it says why not, and early in a song it says nothing is written yet" },
+    { act: 'visual', text: "a new background, Arcs: soft flowing light in the cover's colours, a ring out on each kick, a swell on the bass, ribbons in a quiet stretch and a surge on a drop; the code dims softly where the light crosses it, and an untagged file's name gives the title" },
+    { key: 'the code', text: "the drum kit follows the song: the code names RolandTR808, LinnDrum or RolandTR909 from the song's kicks and hats, and a song with hardly any drums (an orchestra) gets the LinnDrum; a trap kick buried in a loud bass still reads as the 909" },
+    { key: 'the code', text: "a song with no beat to lock to (an orchestra, a pad) gets chords, a key and a bass note: after 20 seconds of sound it reads a chord every 3 seconds, and the code says \"no steady beat\". It is not in the saved export, and a song that locks late goes back to the usual bars" },
+    { key: 'the code', text: "a drums-only file gets no chords and no key: a kick's low note is a note that stops, and a bar now needs notes that ring through it to name a chord" },
+    { key: 'the code', text: "names from outside Spotify: a YouTube tab's title and channel are tidied (\"(Official Video)\" cut, a \"- Topic\" channel is the artist), a Mac asks Spotify and Music both and takes the one that is playing, and a bare \"feat.\" is cut from the song line" },
+    { key: 'Ctrl+K', text: "finds what a stranger types: hear, play code, file, mic, youtube and help each land on their command, and a disabled button in the menu is greyed out" },
+    { key: 'P', text: "the handheld game also speaks French, Portuguese and German, by your device's language. These words are machine translations that no native speaker has checked yet" },
+  ] },
   { version: '0.5.13', items: [
     { act: 'library', text: "the library's cover has three looks, one after another on Shift+C: full ascii, half ascii (the cover framed with the characters around it, in the mini player too, a little bigger than before) and no ascii (the cover alone, filling its space)" },
     { act: 'visual', text: "the code stays readable over the pale Earth views (clouds, desert, snow): the plates behind the lines darken with how pale the picture behind them is, and the glass panes darken to match; the dark views are as they were" },

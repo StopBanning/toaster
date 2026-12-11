@@ -39,7 +39,7 @@ test('in a quiet stretch the tubes stutter now and then, the same every run', ()
 
 test('it is in V, the picker and Ctrl+K, and its walk is fetched and checked like the Earth\'s views', () => {
   const app = fs.readFileSync(new URL('../renderer/app.js', import.meta.url), 'utf8');
-  assert.match(app, /const VISUALS = \[[^\]]*'backrooms'\]/);
+  assert.match(app, /const VISUALS = \[[^\]]*'backrooms'(?:, 'arcs')?\]/); // (the arcs background comes after it)
   assert.match(app, /const V_ROUND = \[[^\]]*'backrooms'/);
   assert.match(app, /id: 'vis:backrooms'/);
   assert.match(app, /prepareFrame = \(t\) => Promise\.all\(\[[^\]]*backrooms\.prepare\(t\)\]\)/);

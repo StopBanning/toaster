@@ -18,7 +18,7 @@ test('browser language uses the registered exact tag, then base language, then E
   const win = globalThis.window;
   try {
     globalThis.window = {};
-    for (const [locale, expected] of [['es-ES', 'es'], ['ES-mx', 'es'], ['ja-JP', 'ja'], ['fr-FR', 'en'], ['', 'en']]) {
+    for (const [locale, expected] of [['es-ES', 'es'], ['ES-mx', 'es'], ['ja-JP', 'ja'], ['fr-FR', 'fr'], ['fr-CA', 'fr'], ['pt-BR', 'pt'], ['pt-PT', 'pt'], ['de-AT', 'de'], ['it-IT', 'en'], ['', 'en']]) {
       Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { language: locale } });
       setLang(''); assert.equal(language(), expected);
     }

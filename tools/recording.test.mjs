@@ -24,7 +24,8 @@ function fixture(write = async () => true, stoppedFile = null) {
       recStop: async (session, failed) => { stops.push({ token: session, failed }); return stoppedFile; }, onRecFailed: (fn) => { failure = fn; } } },
     navigator: { mediaDevices: { getUserMedia: async () => video } }, MediaRecorder: MR, MediaStream: class {},
     ac: { createMediaStreamDestination: () => ({ ...node(), stream: { getTracks: () => [], getAudioTracks: () => [] } }), createDelay: node },
-    state: { node: null, syncTrim: 0 }, heardAfter: () => 12, requestAnimationFrame: (fn) => queueMicrotask(fn),
+    state: { node: null, syncTrim: 0 }, hear: null, ownOut: null, OWN: 'own', // (the song switch's: not on)
+    heardAfter: () => 12, requestAnimationFrame: (fn) => queueMicrotask(fn),
     setTimeout: (fn, ms) => later(fn, ms), clearTimeout: (n) => timers.delete(n), setInterval: (fn, ms) => later(fn, ms, ms), clearInterval: (n) => timers.delete(n),
     innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1, document: { body: element }, $: () => element,
     hideNotice() {}, showNotice: (s) => notices.push(s), console: { error() {} } };

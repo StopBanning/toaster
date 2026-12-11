@@ -247,6 +247,7 @@ function createWindow() {
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   win.on('closed', () => { win = null; widget?.close(); takeDrop('the window closed'); });
+  win.on('closed', () => youtube?.close()); // (a YouTube link's player window goes with the app's)
   // The page is the app: it never opens other windows or goes anywhere else (links to Strudel go
   // to the browser, through open:strudel).
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -284,15 +285,31 @@ function createWindow() {
 // your screen" bar. Windows loopback rides on a screen source. macOS hears the mix through
 // a Core Audio tap (audio only): a screen source would be a Screen Recording prompt for a
 // picture Toaster never uses.
+// A YouTube link (renderer/youtube-link.js, helpers/youtube-player.cjs): the video plays in YouTube's own embedded player, in a window of its own, and the
+// page's next request for sound is answered with that window's frame (once) instead of the machine's loopback.
+let youtube = null;
 function setUpCapture() {
+  const { net, ipcMain } = require('electron');
+  const { createYoutubePlayer, captureAnswer, isVideoId } = require('./helpers/youtube-player.cjs');
+  youtube = createYoutubePlayer({ BrowserWindow, session, net, ipcMain, root: __dirname, send: (event) => win?.webContents.send('youtube:event', event), parent: () => win });
+  ipcMain.handle('youtube:open', async (e, id, start) => {
+    if (e.sender !== win?.webContents || !isVideoId(id)) return false;
+    return youtube.open(id, Number(start) || 0);
+  });
+  ipcMain.handle('youtube:close', (e) => { if (e.sender === win?.webContents) youtube.close(); });
   session.defaultSession.setDisplayMediaRequestHandler(async (_request, callback) => {
     try {
+      const frame = youtube.take();
+      if (frame) {
+        callback(captureAnswer({ armed: true, frame, mac }));
+        return;
+      }
       if (mac) {
-        callback({ audio: 'loopback' });
+        callback(captureAnswer({ mac }));
         return;
       }
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
-      callback({ video: sources[0], audio: 'loopback' });
+      callback(captureAnswer({ mac, screen: sources[0] }));
     } catch (err) {
       console.error('capture failed', err);
       callback({});
@@ -346,7 +363,9 @@ function ensureMacHelpers() {
 }
 
 function sendNowPlaying(reading) {
-  lastNowPlaying = reading;
+  // (a browser's YouTube tab gives the video's title and its channel: "Artist - Song (Official Video)" by "ArtistVEVO", tidied
+  // to the song and the artist; a music app's own names are never touched. helpers/now-playing-names.cjs)
+  lastNowPlaying = require('./helpers/now-playing-names.cjs').tidyNowPlaying(reading);
   win?.webContents.send('nowplaying', lastNowPlaying);
   widget?.webContents.send('nowplaying', lastNowPlaying);
 }
