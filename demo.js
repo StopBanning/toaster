@@ -1,10 +1,10 @@
 // A built-in 16-bar test song at 124 bpm in E minor (Em C G D): intro, hats and a lead melody
 // come in, a two-bar breakdown, then a drop with open hats. Handy for trying the visuals without
 // any music playing.
-export function makeDemo(ctx) {
+export function makeDemo(ctx, dest = ctx.destination) {
   const out = ctx.createGain();
   out.gain.value = 0.85;
-  out.connect(ctx.destination);
+  out.connect(dest); // (the speakers, or the song switch's gain in front of them: app.js songOut)
   const sixteenth = 60 / 124 / 4;
   const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
   const nd = noise.getChannelData(0);

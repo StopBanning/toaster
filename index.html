@@ -26,6 +26,7 @@
 <link rel="modulepreload" href="codehold.js" />
 <link rel="modulepreload" href="codegen.js" />
 <link rel="modulepreload" href="codeview.js" />
+<link rel="modulepreload" href="kit.js" />
 <link rel="modulepreload" href="visuals.js" />
 <link rel="modulepreload" href="dominoes.js" />
 <link rel="modulepreload" href="program.js" />
@@ -70,6 +71,7 @@
 <link rel="modulepreload" href="lanes.js" />
 <link rel="modulepreload" href="earth.js" />
 <link rel="modulepreload" href="backrooms.js" />
+<link rel="modulepreload" href="arcs.js" />
 <link rel="modulepreload" href="wait.js" />
 <link rel="modulepreload" href="cuts.js" />
 <link rel="modulepreload" href="tape.js" />
@@ -89,6 +91,9 @@
 <link rel="modulepreload" href="player.js" />
 <link rel="modulepreload" href="spotify-brand.js" />
 <link rel="modulepreload" href="palette.js" />
+<link rel="modulepreload" href="own-play.js" />
+<link rel="modulepreload" href="song-switch.js" />
+<link rel="modulepreload" href="youtube-link.js" />
 <link rel="modulepreload" href="firstrun.js" />
 <link rel="modulepreload" href="bug-report.js" />
 <link rel="modulepreload" href="misread.js" />
@@ -115,6 +120,9 @@
 <canvas id="spaghetti" aria-hidden="true"></canvas>
 <canvas id="earth" aria-hidden="true"></canvas>
 <canvas id="backrooms" aria-hidden="true"></canvas>
+<canvas id="arcs" aria-hidden="true"></canvas>
+<div id="arcsgrain" aria-hidden="true"></div>
+<div id="arcstype" aria-hidden="true"></div>
 <canvas id="spectro" aria-hidden="true"></canvas>
 <canvas id="spectrobox" aria-hidden="true"></canvas>
 <canvas id="scenery" aria-hidden="true"></canvas>
@@ -143,11 +151,17 @@
   <button id="b-card" data-act="card" data-title="Now-playing ID card: off, on, big" title="Now-playing ID card: off, on, big (N)">card</button>
   <button id="b-cam" class="grp" data-act="cam" data-title="Webcam: off, on, big eyes, ASCII" title="Webcam: off, on, big eyes, ASCII (C)">cam</button>
   <button id="b-rec" class="grp" data-act="rec" data-title="Record a video of the window, with the sound" title="Record a video of the window, with the sound (M)">● rec</button>
-  <button id="b-strudel" data-act="strudel" data-title="Open this code in Strudel, where you can play it and change it" title="Open this code in Strudel, where you can play it and change it (O)">▶ <span class="pc-play">play </span>code</button>
+  <button id="b-strudel" data-act="strudel" data-title="Hear the song rebuilt from its own sounds in Strudel (rebuilds it first if needed); with Shift, the live code" title="Hear the song rebuilt from its own sounds in Strudel (rebuilds it first if needed); with Shift, the live code (O)">strudel ↗</button>
   <button id="b-mini" class="grp" data-act="mini" data-title="Mini player: a small window in the corner, over everything else" title="Mini player: a small window in the corner, over everything else (W)">mini</button>
   <button id="b-layout" class="wide-only" data-act="layout" data-title="Vertical layout for TikTok/Shorts" title="Vertical layout for TikTok/Shorts (L)">9:16</button>
   <button id="b-help" class="grp" title="Keys and how it works">?</button>
 </header>
+<!-- The song switch: what you hear, the song or Toaster's version of it (the code on screen, played with Toaster's own sounds). Shown while something plays; works on a phone. -->
+<div id="hear" role="group" aria-label="What you hear" hidden>
+  <span class="hear-q">hearing</span>
+  <button type="button" data-hear="song" aria-pressed="true" title="Hear the song itself">the song</button>
+  <button type="button" data-hear="own" aria-pressed="false" title="Hear Toaster's version: the code on screen, played with Toaster's own sounds, while the song is turned down">toaster's version</button>
+</div>
 
 <main id="code">
   <div class="ln title" id="ln-title" title="Press E to name the song yourself"></div>
@@ -199,7 +213,7 @@
 <div id="menu" hidden>
   <div class="card">
     <h1>toaster <small class="ver"></small></h1>
-    <p class="sub">turns whatever's playing into live code</p>
+    <p class="sub">a music visualizer that writes what it hears as live code</p>
     <div class="opts">
       <button id="go-demo-hero" class="hero os-web-b">▶ hear it on a demo song</button><span class="hero-note os-web-b">no mic or account needed: a built-in beat plays and its code writes itself</span><span class="hero-note os-web-b">the song keeps playing while its code is written beside it; to hear the code itself, press ▶ play code</span>
       <span class="own os-web-b">or play your own music:</span>
@@ -208,7 +222,8 @@
       <button id="go-demo">✦ demo beat</button><span>built-in test track</span>
       <button id="go-file">▤ audio file</button><span><span class="os-nomic">or drop a file on the window</span><span class="os-mic">a song saved on your <span class="device">phone</span></span></span>
       <button id="go-input">◉ audio input</button><span>a mic or line-in</span>
-      <form id="radio" novalidate><button id="go-radio">∿ radio</button><input id="radio-url" type="url" placeholder="paste a stream's address, then Enter" aria-label="the radio stream's address" autocomplete="off" /></form>
+      <form id="yt" novalidate hidden><button id="go-yt">▶ youtube link</button><input id="yt-url" type="text" placeholder="paste a YouTube link, then Enter" aria-label="a YouTube video's address" autocomplete="off" /></form>
+            <form id="radio" novalidate><button id="go-radio">∿ radio</button><input id="radio-url" type="url" placeholder="paste a stream's address, then Enter" aria-label="the radio stream's address" autocomplete="off" /></form>
     </div>
     <p class="tip">Your audio never leaves your device; the site counts visits anonymously (Cloudflare Web Analytics, no cookies).<span class="key-only"> Esc closes this.</span></p>
     <p class="tip os-web-b"><span class="key-only">? shows the keys and how it works. </span>The desktop app hears everything your computer plays by itself, no sharing.</p>
@@ -225,18 +240,10 @@
 </dialog>
 
 <dialog id="help">
-  <p class="help-tools"><button type="button" id="search-commands">search<span class="key-only">: <span class="os-win">Ctrl+K</span><span class="os-mac">⌘K</span></span></button><button type="button" id="report-bug">report a bug</button><button type="button" id="report-misread">report a misread</button></p>
-  <div class="help-tabs" role="tablist" aria-label="the help's pages"><button type="button" role="tab" data-tab="start">start</button><button type="button" role="tab" data-tab="keys">keys</button><button type="button" role="tab" data-tab="settings">settings</button><button type="button" role="tab" data-tab="new">what's new</button><button type="button" role="tab" data-tab="how">how it works</button></div>
-  <ol class="t-start quick">
-    <li><span class="os-web">play something: the demo, a file, or <span class="os-nomic">a tab's sound</span><span class="os-mic">your mic</span></span><span class="os-desk">play anything: Toaster hears everything this <span class="os-win">PC</span><span class="os-mac">Mac</span> plays by itself, or pick the demo, a file or an input</span><span class="key-only"> (<kbd data-k="source">S</kbd>)</span></li>
-    <li>the code writes itself as the song plays: the tempo, then drums, bass and chords</li>
-    <li><span class="os-web">▶ <span class="pc-play">play </span>code<span class="key-only"> (<kbd data-k="strudel">O</kbd>)</span> opens that code in Strudel, where you can hear it and change it</span><span class="os-desk"><kbd data-k="strudel">O</kbd> plays the song rebuilt from its own sounds; Shift+<kbd data-k="strudel">O</kbd> opens the live code in Strudel, where you can hear it and change it</span></li>
-    <li><span class="key-only">scenes ▾ changes the picture (<kbd data-k="visual">V</kbd> and <kbd data-k="strength">A</kbd> do it from the keys); <kbd data-k="code">Z</kbd> hides the code</span><span class="touch-only">☰ controls has every key as a button: the scenes, hiding the code and the rest</span></li>
-    <li><span class="key-only"><kbd><span class="os-win">Ctrl+K</span><span class="os-mac">⌘K</span></kbd> finds everything else (or search, at the top)</span><span class="touch-only">search, at the top, finds everything else</span></li>
-  </ol>
-  <p class="t-start tip">it's a sketch of the song, not a copy: every drum is a 909, and steady beats work best.</p>
+  <p class="help-tools"><button type="button" id="search-commands">search: <span class="os-win">Ctrl+K</span><span class="os-mac">⌘K</span></button><button type="button" id="report-bug">report a bug</button><button type="button" id="report-misread">report a misread</button></p>
+  <div class="help-tabs" role="tablist" aria-label="the help's pages"><button type="button" role="tab" data-tab="keys">keys</button><button type="button" role="tab" data-tab="settings">settings</button><button type="button" role="tab" data-tab="new">what's new</button><button type="button" role="tab" data-tab="how">how it works</button></div>
   <h2 class="t-how">how it works <small class="ver"></small></h2>
-  <p class="t-how">Toaster listens to whatever your <span class="os-win">PC</span><span class="os-mac">Mac</span> plays and writes it out as Strudel code, live: the drums on a 16-step grid, the tempo, bass, chords, key and lead line. A new song starts a fresh page. It's a sketch of the song for show, not a copy of it; steady beats work best.</p>
+  <p class="t-how">Toaster listens to whatever your <span class="os-win">PC</span><span class="os-mac">Mac</span> plays and writes it out as Strudel code, live: the drums on a 16-step grid, the tempo, bass, chords, key and lead line. A new song starts a fresh page. It's a reconstruction for show, not an exact transcription; steady beats work best.</p>
   <p class="t-how">When the kick comes back after a break, the backgrounds answer the drop, and the drop effect, if you've picked one with <kbd data-k="dropfx">B</kbd>, takes over the screen. The camera features run on this <span class="os-win">PC</span><span class="os-mac">Mac</span>; nothing is uploaded. Your picks are remembered, except the camera, which always starts off.</p>
   <label class="calm"><input type="checkbox" id="calm" /><span><b>Fewer flashes</b>: no full-screen flashes, hard cuts or colour flashes. On from the start if <span class="os-win">Windows' "Show animations" is off</span><span class="os-mac">the Mac's Reduce motion setting is on</span>.</span></label>
   <label class="calm"><input type="checkbox" id="updates" /><span><b>Updates</b>: when it starts, Toaster asks GitHub whether there's a newer version, and offers it if there is. Nothing else is sent.</span></label>
@@ -267,6 +274,7 @@
     <tr data-act="clips"><td>J</td><td>save the first two drops of each song as clips</td></tr>
     <tr data-act="export"><td>X</td><td>export the song so far, rebuilt from its own sounds, with MIDI and Strudel notes in a subfolder, as one folder in <span class="os-win">Music\Toaster</span><span class="os-mac">Music/Toaster</span></td></tr>
     <tr data-act="strudel"><td>O</td><td>hear the song rebuilt from its own sounds (rebuilds it first if needed)</td></tr>
+    <tr><td>Ctrl+K</td><td>"hear": switch between the song and Toaster's version of it (the code, played with Toaster's own sounds). The pill under the header does the same.</td></tr>
     <tr id="help-shift-o"><td>Shift+<span data-k="strudel">O</span></td><td>open the live code in Strudel</td></tr>
     <tr class="sec"><th colspan="2">window</th></tr>
     <tr data-act="layout"><td>L</td><td>vertical layout</td></tr>
@@ -290,7 +298,7 @@
   <form method="dialog" id="rename-form">
     <input id="rename-artist" placeholder="artist" autocomplete="off" />
     <input id="rename-title" placeholder="title" autocomplete="off" />
-    <p class="tip">Leave both empty to go back to <span class="os-desk">what <span class="os-win">Windows</span><span class="os-mac">the Mac</span> reports</span><span class="os-web">the file's or the station's own name</span>.</p>
+    <p class="tip">Leave both empty to go back to what <span class="os-win">Windows</span><span class="os-mac">the Mac</span> reports.</p>
     <button value="ok">ok</button>
   </form>
 </dialog>

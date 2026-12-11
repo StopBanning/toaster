@@ -1,3 +1,5 @@
+/* Unbounded 800 (SIL Open Font License, fonts/OFL-Unbounded.txt), the arcs scene's one line of type per section */
+@font-face { font-family: "Unbounded"; font-weight: 800; font-display: swap; src: url(fonts/unbounded-latin-800-normal.woff2) format("woff2"); }
 /* JetBrains Mono (SIL Open Font License, fonts/OFL.txt), bundled: one variable-weight file for each
    alphabet, as Google Fonts serves it, so nothing is fetched from the web */
 @font-face { font-family: "JetBrains Mono"; font-weight: 100 800; font-display: swap; src: url(fonts/jetbrains-mono-latin.woff2) format("woff2");
@@ -57,8 +59,25 @@
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font); user-select: none; }
 
-#cam, #voxcam, #dotcam, #worlds, #worldwords, #chrome, #spaghetti, #earth, #backrooms, #spectro, #spectrobox, #scenery, #lanes, #wait, #vis, #warp, #field, #asciicam, #orb, #punch { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+#cam, #voxcam, #dotcam, #worlds, #worldwords, #chrome, #spaghetti, #earth, #backrooms, #arcs, #spectro, #spectrobox, #scenery, #lanes, #wait, #vis, #warp, #field, #asciicam, #orb, #punch { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
 #warp { opacity: .55; }
+/* arcs (V, arcs.js): the film grain over the light and under the code: a 256 px noise tile (set by arcs.js) at 128 CSS px, overlay blend,
+   jumped to a new place 12 times a second (the Wrapped screens' grain, light.css) */
+#arcsgrain { position: fixed; inset: -128px; z-index: 0; pointer-events: none; background-size: 128px 128px; mix-blend-mode: overlay; opacity: .22;
+  animation: arcs-grain .5s steps(6) infinite; will-change: transform; }
+#arcstype { position: fixed; left: 6vw; right: 6vw; top: 50%; transform: translateY(-50%); z-index: 1; pointer-events: none; text-align: center; opacity: 0;
+  font: 800 min(calc(var(--n, 9) * 1vw), 20vh)/1.05 "Unbounded", var(--font); letter-spacing: -.01em; overflow-wrap: anywhere; text-wrap: balance; }
+#arcstype[hidden] { display: none; }
+/* arcs: the code's panels over the light are near-black and translucent with off-white text, and the highlight and cursor are the ramp's
+   core colour (arcs.js sets --arcs-core), so the dark middle the look depends on stays dark under any theme and the panels don't fight
+   the cover's colours; only while arcs is the background (app.js toggles the class), every other scene and theme as it was */
+body.arcs-on #code { --line-bg: rgba(28, 28, 28, .70); --fg: #f4f1ea; --bg: #1c1c1c; --dim: rgba(244, 241, 234, .62); --faint: rgba(244, 241, 234, .14);
+  --accent: var(--arcs-core, #a6e8fe); --accent-text: var(--arcs-core, #a6e8fe); --hl-bg: color-mix(in srgb, var(--arcs-core, #a6e8fe) 26%, transparent); color: var(--fg); }
+#arcsgrain[hidden] { display: none; }
+@keyframes arcs-grain {
+  0% { transform: translate(0, 0); } 17% { transform: translate(-37px, 21px); } 33% { transform: translate(18px, -44px); }
+  50% { transform: translate(-61px, -9px); } 67% { transform: translate(43px, 57px); } 83% { transform: translate(-12px, 70px); } 100% { transform: translate(0, 0); }
+}
 #glass { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
 #glass[hidden] { display: none; }
 /* The looks (U, renderer/post.js): the layers above, gathered into one picture and run through a look, drawn over
@@ -162,14 +181,14 @@ body.cam-cut #cam { z-index: 1; opacity: .92; }
 #voxcam { opacity: .85; } /* (the voxels in the camera's place, under the backgrounds; a room, so solid) */
 #field { opacity: calc(var(--field) * var(--field-k, 1.5) * var(--hush, 1)); } /* --field-k: the strength you pick (A) */
 /* hushed (a raised fist, or Q): the picture dims, while the code mutes itself line by line */
-#worlds, #worldwords, #chrome, #spaghetti, #earth, #backrooms, #spectro, #spectrobox, #scenery, #lanes, #vis, #warp, #field, #asciicam, #orb, #punch { transition: opacity .6s var(--ease-fade); }
+#worlds, #worldwords, #chrome, #spaghetti, #earth, #backrooms, #arcs, #spectro, #spectrobox, #scenery, #lanes, #vis, #warp, #field, #asciicam, #orb, #punch { transition: opacity .6s var(--ease-fade); }
 body.hushed { --hush: .3; }
 /* the camera as text (a layer of its own, over the background) stands out more than an ASCII
    background does */
 #asciicam { opacity: calc(var(--field) * 3.2 * var(--hush, 1)); }
 body.hushed #vis, body.hushed #orb, body.hushed #punch { opacity: .3; }
 body.hushed #warp { opacity: .17; }
-body.hushed #worlds, body.hushed #worldwords, body.hushed #chrome, body.hushed #spaghetti, body.hushed #earth, body.hushed #backrooms, body.hushed #spectro, body.hushed #spectrobox, body.hushed #scenery, body.hushed #lanes { opacity: .3; }
+body.hushed #worlds, body.hushed #worldwords, body.hushed #chrome, body.hushed #spaghetti, body.hushed #earth, body.hushed #backrooms, body.hushed #arcs, body.hushed #spectro, body.hushed #spectrobox, body.hushed #scenery, body.hushed #lanes { opacity: .3; }
 /* over the worlds (and the chrome, the spaghetti, the spectrogram) the code sits on the ID card's panel
    colour (navy on the blue theme), not the theme's own, which fights the picture's colours */
 body.worlds-on, body.chrome-on, body.spaghetti-on, body.spectro-on { --line-bg: color-mix(in srgb, var(--ink) 70%, transparent); }
@@ -177,7 +196,7 @@ body.worlds-on, body.chrome-on, body.spaghetti-on, body.spectro-on { --line-bg: 
 body.earth-bright { --line-bg: color-mix(in srgb, var(--bg) 90%, transparent); }
 /* the worlds (and the spaghetti, the spectrogram, the scenery, the lanes) over the camera: you show through them
    (with the cut-out you're in front of them) */
-body.cam-on:not(.cam-cut) #worlds, body.cam-on:not(.cam-cut) #worldwords, body.cam-on:not(.cam-cut) #spaghetti, body.cam-on:not(.cam-cut) #earth, body.cam-on:not(.cam-cut) #backrooms, body.cam-on:not(.cam-cut) #spectro, body.cam-on:not(.cam-cut) #scenery, body.cam-on:not(.cam-cut) #lanes { opacity: .6; }
+body.cam-on:not(.cam-cut) #worlds, body.cam-on:not(.cam-cut) #worldwords, body.cam-on:not(.cam-cut) #spaghetti, body.cam-on:not(.cam-cut) #earth, body.cam-on:not(.cam-cut) #backrooms, body.cam-on:not(.cam-cut) #arcs, body.cam-on:not(.cam-cut) #spectro, body.cam-on:not(.cam-cut) #scenery, body.cam-on:not(.cam-cut) #lanes { opacity: .6; }
 
 /* ---------- code ---------- */
 #code {
@@ -373,18 +392,18 @@ footer .keys { color: var(--dim); white-space: nowrap; overflow: hidden; text-ov
    (every one has a key, in the footer and the help), so the rest never run under the window's own
    buttons */
 @media (max-width: 1100px) { header .appname { display: none; } }
-/* (the website keeps "play code" on every width: on a phone it is the only way to hear the code, HN Dec 10) */
-@media (max-width: 1000px) { #b-glass, #b-blocks { display: none; } }
+@media (max-width: 1000px) { #b-glass, #b-blocks { display: none; } html:not(.web-site) #b-strudel { display: none; } }   /* (the website keeps "play code" on every width: on a phone it is the only way to hear the code, HN Dec 10) */
 @media (max-width: 820px) { #b-orb, #b-card, #b-layout { display: none; } }
 @media (max-width: 640px) {
-  #b-strudel .pc-play, #help .pc-play { display: none; } /* ("▶ code": the whole header fits on a phone; the help names it as it shows) */
-  #b-strudel { margin-left: 3px; } /* (apart from rec, not one joined button) */
+  .web-site #b-strudel .pc-play { display: none; } /* ("▶ code": the whole header fits on a phone) */
+  .web-site #b-strudel { margin-left: 3px; } /* (apart from rec, not one joined button) */
   #b-visual { display: none; } /* (rec stays: the vertical layout is this narrow) */
   header { padding-left: 6px; padding-right: 6px; }
   header > button { padding-left: 4px; padding-right: 4px; flex-shrink: 0; }
   header > button.grp { margin-left: 4px; }
   /* A long status yields space to the controls, not the other way round. */
-  header #status { min-width: 0; max-width: 48px; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; padding-right: 4px; letter-spacing: 0; }
+  header #status { min-width: 0; max-width: 52px; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; padding-right: 4px; letter-spacing: 0; }
+  .web-site header #status { max-width: 48px; } /* (4 px back for the play-code button) */
   /* ...but while X works (body.exporting: pulling the voice out, rebuilding), its steps are the news: the status takes the
      header, whole, and the buttons step aside till it's done (their keys still work). The 9:16 window read "PULL…". */
   body.exporting header #status { max-width: none; overflow: visible; }
@@ -460,9 +479,8 @@ body.mini.game-on #code { display: none; }
 /* macOS draws the traffic lights in the header's left, and has no caption buttons on the
    right. Fullscreen hides the lights, so the gap goes with them. */
 .os-mac { display: none; }
-/* (the Mac's words go by mac-words, boot.js: on a Mac in a browser too, where the layout stays a browser's) */
-html.mac-words .os-mac { display: inline; }
-html.mac-words .os-win { display: none; }
+html.darwin .os-mac { display: inline; }
+html.darwin .os-win { display: none; }
 /* in a browser, the browser's wording for where the sound comes from */
 .os-web { display: none; }
 html.web .os-web { display: inline; }
@@ -590,7 +608,8 @@ html.web .card { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px)
 .opts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 14px; align-items: center; }
 .opts button { font-size: 14px; padding: 8px 14px; text-align: left; }
 .opts span { color: var(--dim); font-size: 12px; }
-#radio { display: contents; } /* (its button and field sit in the grid as the other rows do) */
+#radio, #yt { display: contents; } /* (its button and field sit in the grid as the other rows do) */
+#yt[hidden] { display: none; } /* (the YouTube link's row: the app only) */
 /* (a page's first visit: the demo is the one big first click, everything else is "your own music" under it) */
 .opts .hero { grid-column: 1 / -1; padding: 14px 18px; font-size: 18px; font-weight: 700; background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .opts .hero:hover, .opts .hero:focus-visible { background: var(--bg); color: var(--fg); outline: none; }
@@ -633,9 +652,7 @@ html.web .card .get { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 
 }
 /* a touch screen (an iPad has no Esc or S): the bars stay readable while playing, the menu has a way out, and the buttons are big enough to hit */
 .menu-close { display: none; }
-.touch-only { display: none; } /* (key-only's other half: the words for a touch screen, which has no keys) */
 @media (hover: none) {
-  .touch-only { display: inline; }
   body.live header, body.live footer { opacity: .6; }
   .key-only { display: none; }
   body.live .menu-close { display: block; margin-top: 14px; padding: 10px 18px; }
@@ -966,7 +983,7 @@ dialog .vtag { color: var(--dim); font-size: 11px; margin-left: 4px; }
 dialog tr.sec th { text-align: left; padding: 12px 0 4px; color: var(--dim); font-weight: 400; letter-spacing: .12em; text-transform: uppercase; font-size: 11px; }
 dialog form { text-align: right; margin-top: 14px; }
 #rename-form { display: grid; gap: 10px; text-align: left; }
-#rename-form input, #radio-url { font: inherit; padding: 6px 8px; background: transparent; color: inherit; border: 1px solid var(--dim); }
+#rename-form input, #radio-url, #yt-url { font: inherit; padding: 6px 8px; background: transparent; color: inherit; border: 1px solid var(--dim); }
 #rename-form button { justify-self: end; }
 #device-list { display: grid; gap: 8px; margin: 8px 0; }
 #device-list button { text-align: left; }
@@ -1009,11 +1026,6 @@ body.widget:hover #w-back { opacity: 1; }
 #help[data-tab="settings"] :is(.t-how, .rounds-note, .keys-note, tr:not(.t-set)),
 #help[data-tab="new"] :is(.t-how, .calm, .rounds-note, .keys-note, tr:not(.news):not(#news-head)),
 #help[data-tab="how"] :is(.calm, .rounds-note, .keys-note, table) { display: none; }
-/* (start, the page it opens on: five lines on where to begin, and nothing else) */
-#help:not([data-tab="start"]) .t-start,
-#help[data-tab="start"] :is(.t-how, .calm, .rounds-note, .keys-note, table) { display: none; }
-#help .quick { margin: 0; padding-left: 1.6em; }
-#help .quick li { margin: 0 0 8px; padding-left: 2px; }
 #help[data-tab="settings"] tr.t-set td:first-child { display: none; }
 #help[data-tab="settings"] tr.t-set td { padding: 0; line-height: 1.5; }
 #help[data-tab="settings"] tr.t-set label { display: block; padding-left: 21px; text-indent: -21px; cursor: pointer; } /* (as the .calm ones above it: the box, then the words in a column) */
@@ -1420,8 +1432,15 @@ html.darwin:not(.full) #library.titlebar .lib-top { padding-left: max(0px, calc(
    they stay out; a desktop, a tablet and the app's vertical window keep them. Colin, Nov 7, from a newcomer's first 30 seconds) */
 @media (pointer: coarse) and (orientation: portrait) and (max-width: 600px) { #grid, #roll { display: none !important; } }
 
-/* (Safari and Firefox on a computer: system audio greyed out, its reason beside it) */
+/* (a menu button that can't work here: greyed out, its reason beside it) */
 #menu button:disabled { opacity: .45; cursor: not-allowed; }
 
-/* (the website, until ▶ play code has been pressed once: the bars stay up while music plays, so the button the sheet names can be found) */
-html.pc-fresh body.live header { opacity: 1; }
+/* The song switch (#hear): which one you hear, the song or Toaster's version of it. A pill under the header, shown while something plays; the same on a phone. */
+#hear { position: fixed; z-index: 35; top: 44px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; max-width: calc(100vw - 16px); padding: 3px; border: 1px solid var(--dim); border-radius: 999px; background: var(--bg); color: var(--fg); font: 12px var(--font); white-space: nowrap; }
+#hear[hidden] { display: none; }
+#hear .hear-q { padding: 0 8px 0 10px; color: var(--dim); }
+#hear button { font: inherit; color: inherit; background: transparent; border: 0; border-radius: 999px; padding: 6px 12px; min-height: 28px; cursor: pointer; }
+#hear button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+#hear button:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+body.clean #hear, body.recording #hear, body.vertical #hear, body.mini #hear, body.widget #hear, body.library-open:not(.mini) #hear { display: none; }
+@media (max-width: 480px) { #hear .hear-q { display: none; } #hear button { padding: 8px 12px; min-height: 36px; } }

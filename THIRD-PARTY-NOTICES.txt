@@ -73,6 +73,11 @@ M PLUS 1 Code (the typeface), Copyright 2021 The M+ FONTS Project Authors
   edition's screens); SIL Open Font License 1.1 (renderer/fonts/OFL-mplus1code.txt).
   From https://github.com/google/fonts/tree/main/ofl/mplus1code
 
+Unbounded (the typeface), Copyright 2022 The Unbounded Project Authors (github.com/googlefonts/unbounded)
+  The Latin letters, weight 800, included in renderer/fonts as unbounded-latin-800-normal.woff2 (the arcs background's one
+  line of type per section); SIL Open Font License 1.1 (renderer/fonts/OFL-Unbounded.txt).
+  From https://github.com/google/fonts/tree/main/ofl/unbounded
+
 The eye scene's footage, in renderer/eye/eye.mp4 (its first seconds, slowed, looped, smoothed, a
   window's reflection on the iris painted out)
   "Close-up of a Human Brown Eye Flickering" by Emirhan Emiroğlu, Pexels video 32198166.

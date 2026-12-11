@@ -49,8 +49,8 @@ export function actionCommands(actions, keyOf) {
 }
 
 // The palette, a <dialog>. entries() gives the list each time it paints, blocked() says when it
-// mustn't open (another dialog or the menu is up), fail(err) shows an error an entry threw.
-export function createPalette({ document, window, entries, blocked, fail }) {
+// mustn't open (another dialog or the menu is up), fail(err) shows an error an entry threw, linkRow(text) gives a row for a pasted link or null.
+export function createPalette({ document, window, entries, blocked, fail, linkRow }) {
   const box = document.createElement('dialog');
   box.id = 'command-palette';
   box.setAttribute('aria-label', 'Search commands');
@@ -73,7 +73,8 @@ export function createPalette({ document, window, entries, blocked, fail }) {
     try { await row.run(); } catch (e) { fail(e); }
   };
   const paint = () => {
-    rows = matchCommands(entries(), input.value);
+    const link = linkRow?.(input.value); // (a pasted link is a row of its own, first: renderer/youtube-link.js)
+    rows = link ? [link, ...matchCommands(entries(), input.value)] : matchCommands(entries(), input.value);
     selected = Math.max(0, Math.min(selected, rows.length - 1));
     list.replaceChildren();
     rows.forEach((row, i) => {
