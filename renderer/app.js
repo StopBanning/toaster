@@ -1399,6 +1399,9 @@ function setBlocks(on) {
 const BLOCK_LOOKS = ['dominoes', 'game', 'blocks']; // (P's round, best first, then none)
 function nextBlocks() {
   const i = BLOCK_LOOKS.indexOf(state.blockLook);
+  // a first visit to the website hides the blocks (firstNoBlocks) while state.blocks is still on: the first press shows the look
+  // the page is already on (the dominoes) instead of stepping past it to one the visitor never saw (Dec 11, the blind visit)
+  if (firstNoBlocks) { setBlocks(true); flashStatus('code look: ' + { blocks: 'punchcard', dominoes: 'dominoes', game: 'handheld game' }[state.blockLook]); return; }
   if (!state.blocks) { state.blockLook = BLOCK_LOOKS[0]; setBlocks(true); }
   else if (i < BLOCK_LOOKS.length - 1) { state.blockLook = BLOCK_LOOKS[i + 1]; saveSettings(); }
   else setBlocks(false);

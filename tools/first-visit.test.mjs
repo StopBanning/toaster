@@ -35,3 +35,17 @@ test('every place that draws or reacts to the code blocks asks blocksShown(), no
   assert.match(app, /if \(blocksShown\(\)\) punch\.draw\(/);
   assert.doesNotMatch(app, /if \(state\.blocks\) punch\./);
 });
+
+test('P on a first visit shows the code look the page is already on (the dominoes), not the next one past it', () => {
+  // (found by the blind visit, Dec 11: firstNoBlocks hid the blocks while state.blocks stayed on, so P stepped dominoes -> game -> punchcard
+  // with nothing drawn, and the dominoes showed on the fifth press)
+  const fn = app.slice(app.indexOf('function nextBlocks()'), app.indexOf('function gameOn()'));
+  assert.match(fn, /if \(firstNoBlocks\) \{ setBlocks\(true\);/, 'the first press clears the first-visit flag through setBlocks');
+  assert.ok(fn.indexOf('if (firstNoBlocks)') < fn.indexOf('if (!state.blocks)'), 'before the round steps on');
+  // the other routes to a code look all go through setBlocks, which clears it
+  const sb = app.slice(app.indexOf('function setBlocks(on)'), app.indexOf('// P: the punchcard blocks'));
+  assert.match(sb, /firstNoBlocks = false;/, 'setBlocks clears the flag');
+  assert.match(app, /blockLook: \(look\) => \{ state\.blockLook = look; setBlocks\(state\.blocks\); \}/, 'presets set the look through setBlocks');
+  assert.match(app, /run: \(\) => \{ state\.blockLook = look; setBlocks\(true\);/, "Ctrl+K's code look entries go through setBlocks");
+  assert.match(app, /pick: \(i\) => \{ if \(BLOCK_LOOKS\[i\]\) state\.blockLook = BLOCK_LOOKS\[i\]; setBlocks\(/, "the blocks round's pick goes through setBlocks");
+});
