@@ -6,6 +6,7 @@ import { createEngine, NOTES, nowSec, ROLL_COLS } from './engine.js';
 import { createCodeHold, pauseKnown } from './codehold.js';
 import { buildLines, LINE_IDS, resetCodegen, strudelProgram, strudelLink, realArtist } from './codegen.js';
 import { createCodeView, nextCodeSetting } from './codeview.js';
+import { createKit } from './kit.js';
 import { createField, createTunnel, createPunchcard, createWebcam, rgbOf, bands, RAMP, GAME_SCREENS, setGameScreens, setGameCode } from './visuals.js';
 import { readMirror } from './camview.js';
 import { createOrb } from './orb.js';
@@ -36,6 +37,7 @@ import { createScenery, FIELD } from './scenery.js';
 import { createLanes } from './lanes.js';
 import { createEarth, EARTH_CLIPS, EARTH_GROUPS, EARTH_TOUR } from './earth.js';
 import { createBackrooms } from './backrooms.js';
+import { createArcs, fileSong } from './arcs.js';
 import { createWait } from './wait.js';
 import { createCuts } from './cuts.js';
 import { createTape } from './tape.js';
@@ -51,6 +53,9 @@ import { NEWS, newsSince } from './news.js';
 import { createControls } from './controls.js';
 import { createPlayerBar, readPlayerBar, readPlayerRec } from './player.js';
 import { createPalette, actionCommands } from './palette.js';
+import { createOwnPlayer, makeSynth } from './own-play.js';
+import { createSongSwitch, SONG, OWN, WORDS } from './song-switch.js';
+import { parseYoutubeLink, youtubeProblem, youtubeRow, NOT_A_LINK } from './youtube-link.js';
 import { advanceHints, initialHints } from './firstrun.js';
 import { createBugReport, errorSummary } from './bug-report.js';
 import { createMisreadReport } from './misread.js';
@@ -72,12 +77,12 @@ watch(glPool, HTMLCanvasElement.prototype);
 const $ = (id) => document.getElementById(id);
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-const VISUALS = ['spectrum', 'tunnel', 'spiral', 'pitchwheel', 'warp', 'cuts', 'worlds', 'chrome', 'spectrogram', 'scenery', 'rain', 'scope', 'fire', 'off', 'spaghetti', 'lanes', 'earth', 'backrooms'];
+const VISUALS = ['spectrum', 'tunnel', 'spiral', 'pitchwheel', 'warp', 'cuts', 'worlds', 'chrome', 'spectrogram', 'scenery', 'rain', 'scope', 'fire', 'off', 'spaghetti', 'lanes', 'earth', 'backrooms', 'arcs'];
 // What V goes round, best first, and their names on screen. The rest of VISUALS (spectrum, tunnel, spiral, pitch wheel,
 // warp, scope) are out of the round since 0.4.23: kept unlisted for a release, in case someone misses one, then gone.
 // The rain came back in 0.4.26: someone did miss it. The rest stay out of V but can be picked by name in Ctrl+K
 // ("background: warp (classic)"), and stay picked.
-const V_ROUND = ['scenery', 'earth', 'backrooms', 'worlds', 'chrome', 'spaghetti', 'spectrogram', 'lanes', 'cuts', 'fire', 'rain', 'off'];
+const V_ROUND = ['scenery', 'earth', 'backrooms', 'arcs', 'worlds', 'chrome', 'spaghetti', 'spectrogram', 'lanes', 'cuts', 'fire', 'rain', 'off'];
 const V_NAME = { scenery: 'scenes', pitchwheel: 'pitch wheel', earth: 'the Earth', backrooms: 'the backrooms' };
 const visName = (v) => V_NAME[v] || v;
 const ON_VIS = ['tunnel', 'spiral', 'pitchwheel', 'cuts', 'fire']; // the backgrounds drawn on the #vis canvas
@@ -96,6 +101,10 @@ const STRENGTHS = [['soft', 1], ['normal', 1.5], ['bold', 2.2]];
 // (in the perfect take's render mode (take-replay.js) the page is in the render's hidden window: the take says what it was like)
 const TAKE = window.takeRender?.meta || null;
 const ac = new AudioContext(TAKE ? { sampleRate: TAKE.sampleRate } : { latencyHint: 'interactive' });
+// What goes to the speakers goes through two gains, made with the song switch below (songOut: the song's own sound, a file, the radio, the demo; ownOut:
+// Toaster's version of it, own-play.js), so the switch (song-switch.js) can turn one down and the other up. Sources Toaster only listens to (the system's
+// sound, a microphone) have no sound of their own to turn down. The analysis hears the song before songOut, so the picture and the code go on whichever plays.
+let songOut, ownOut, hear = null;
 // (the take's cover, as the live page had it: the copy's card and cover colours are the live ones. It comes in during the run-up)
 let takeArt = null;
 if (TAKE?.art) { const im = new Image(); im.onload = () => { takeArt = im; }; im.src = TAKE.art; }
@@ -110,9 +119,10 @@ const analyser = (size) => {
   return a;
 };
 const fast = analyser(1024), mid = analyser(4096), slow = analyser(16384);
-const eng = createEngine({ fast, mid, slow, sampleRate: ac.sampleRate });
+const eng = createEngine({ fast, mid, slow, sampleRate: ac.sampleRate, makeKit: createKit });
 eng.tape = createTape(); // the song as heard, for X
 eng.tape.who = () => songNames(currentSong());
+eng.tape.kit = () => (eng.kit?.settled ? eng.kit.bank : null);
 const view = createCodeView(LINE_IDS);
 const codeHold = createCodeHold(); // (the code kept on screen while the sound is gone: codehold.js; not in a render, whose silences are the song's)
 let codePaused = false;
@@ -149,6 +159,7 @@ const earth = createEarth($('earth')); // the planet from the space station, NAS
 let earthSaid = false; // (told once that a clip couldn't come down)
 const backrooms = createBackrooms($('backrooms')); // our own walk through the backrooms, its lights worked by the song
 let backroomsSaid = false;
+const arcs = createArcs($('arcs'), $('arcsgrain'), $('arcstype')); // soft flowing light in the cover's colours, rings on the kicks (the Wrapped screens' light, ported)
 let pendingLook = null; // (the look last used, while the looks from outside load)
 const outsideLooks = new Set(); // (the looks from outside now in U's round)
 const spectro = createSpectro($('spectro'), $('spectrobox')); // the spectrogram, and the pins over it
@@ -173,7 +184,7 @@ const glass = createGlass($('glass'), $('code'));
 const glassHands = createFollower(); // the glass blob following the hands (Ctrl+K: the glass blob follows your hands)
 let insetAt = -1; // (the half second the glass's inset was last read, in the draw)
 const orb = createOrb($('orb'));
-const LAYERS = ['cam', 'voxcam', 'dotcam', 'worlds', 'worldwords', 'chrome', 'spaghetti', 'earth', 'backrooms', 'spectro', 'spectrobox', 'scenery', 'lanes', 'vis', 'warp', 'field', 'asciicam', 'orb', 'punch'].map($); // the background canvases, bottom first, for the glass
+const LAYERS = ['cam', 'voxcam', 'dotcam', 'worlds', 'worldwords', 'chrome', 'spaghetti', 'earth', 'backrooms', 'arcs', 'spectro', 'spectrobox', 'scenery', 'lanes', 'vis', 'warp', 'field', 'asciicam', 'orb', 'punch'].map($); // the background canvases, bottom first, for the glass
 const storm = createStorm($('storm')); // the drop effect "not responding"
 const STORM_LAYERS = [...LAYERS, $('glass')]; // (what its window shows: the backgrounds, and the glass blob over them)
 const lens = createLens($('lens')); // the finger frame
@@ -231,6 +242,7 @@ const state = {
   playerRec: false, // and in a recording, which leaves it out unless this is on (the help's setting too)
   stopped: null, // the radio or the demo, stopped from the player bar: source is null then, and its play button brings it back
   radio: '', // the radio's address, as last played
+  youtubeSong: null, ytPlaying: false, // a pasted YouTube link's song (its title and channel, tidied: main.js 'named') and whether its player is playing (useYoutube)
   radioStations: [], // the stations played, the latest first: { url, at } (the library's radio: see library.js)
   userScenes: [], // the setups saved as scenes: { id, name, settings } in the shape of a preset (the library's scenes)
   spotifyLinks: [], // the Spotify links pasted into the library's spotify section, the latest first: { uri, at } and, once Spotify's player showed what it started on, title and artist
@@ -369,8 +381,13 @@ function detach() {
   state.radioSong = radioArt = fileArt = null;
   fileTags = null;
   state.radioKey = '';
+  hear?.reset(); // (the song's own sound again, whatever the next source is)
+  if (ytOn) { ytOn = false; window.nc?.youtubeClose?.(); } // (a pasted YouTube link's player window goes with its source)
+  state.youtubeSong = null; state.ytPlaying = false;
 }
 
+let ytOn = false; // (a YouTube link's player window is open: useYoutube)
+let ytError = null; // (what the player said before the source was live: an error's code, or 'closed'; useYoutube looks once it has the sound)
 let ear = null; // (a promise of it, once made)
 function attach(node, source, label) {
   // (the names a file read before it started, if this is that file: see useFile)
@@ -399,6 +416,7 @@ function attach(node, source, label) {
   document.body.classList.add('live');
   $('status').classList.add('on');
   $('status').textContent = '● live';
+  paintHear();
 }
 
 // New source or new song: wipe the screen and start typing again from a blank window. top: the
@@ -465,13 +483,80 @@ async function useSystem() {
   attach(ac.createMediaStreamSource(new MediaStream([track])), 'system', 'system audio');
 }
 
+// A YouTube link (issue 22): the video plays in YouTube's own player, in a window of its own, and the sound is what that window plays (main.js answers this
+// page's getDisplayMedia with the window's frame, once). Nothing is downloaded or taken out of YouTube; closing that window ends it. The first line of the code
+// is the video's title and channel (oEmbed, from main). A video that can't be played says why (youtubeProblem), and the way out: a browser tab, shared.
+async function useYoutube(text) {
+  const link = parseYoutubeLink(text);
+  if (!link) throw new Error(NOT_A_LINK);
+  if (link.error) throw new Error(link.error);
+  if (!window.nc?.youtubeOpen) throw new Error('A YouTube link plays in the Toaster app for Windows or Mac. In a browser, play the video in another tab and share that tab with its sound.');
+  const ticket = ++picking;
+  audioSession('playback');
+  await ac.resume();
+  if (outdated(ticket)) return;
+  detach();
+  ytOn = true;
+  ytError = null;
+  let stream;
+  try {
+    if (!(await window.nc.youtubeOpen(link.id, link.start))) throw new Error("That isn't a YouTube video Toaster can open.");
+    stream = await navigator.mediaDevices.getDisplayMedia({ audio: RAW_AUDIO, video: true });
+  } catch (err) {
+    if (ytOn) { ytOn = false; window.nc.youtubeClose?.(); }
+    throw err;
+  }
+  const track = stream.getAudioTracks()[0];
+  stream.getVideoTracks().forEach((t) => t.stop()); // only the sound is listened to (the picture is the player window's)
+  if (ytError && !outdated(ticket)) { // (the player had already said it can't play this: removed, not allowed, error 153...)
+    const code = ytError;
+    stream.getTracks().forEach((t) => t.stop());
+    ytOn = false; ytError = null; window.nc.youtubeClose?.();
+    throw new Error(youtubeProblem(code).text);
+  }
+  if (!track || outdated(ticket)) {
+    stream.getTracks().forEach((t) => t.stop());
+    if (ytOn && !outdated(ticket)) { ytOn = false; window.nc.youtubeClose?.(); }
+    if (!track && !outdated(ticket)) throw new Error('YouTube did not hand over any sound. Play it in a browser tab and share that tab instead (the system audio button).');
+    return;
+  }
+  state.stream = stream;
+  track.addEventListener('ended', () => { if (state.stream === stream && state.source === 'youtube') endYoutube('closed'); });
+  attach(ac.createMediaStreamSource(new MediaStream([track])), 'youtube', 'youtube ' + link.id);
+  showNotice('YouTube: if an ad plays first, Toaster hears it too. Skip it in the YouTube window.');
+}
+// The player said something (main.js youtube:event)
+function endYoutube(code) {
+  if (state.source !== 'youtube') return;
+  picking++;
+  detach();
+  state.source = null; paintHear();
+  state.label = '';
+  document.body.classList.remove('live');
+  $('status').classList.remove('on');
+  $('status').textContent = restingStatus();
+  showMenu(youtubeProblem(code).text, 'warning');
+}
+window.nc?.onYoutube?.((ev) => {
+  if (!ev || !ytOn) return;
+  if (ev.kind === 'named' && ev.song?.title) state.youtubeSong = { title: ev.song.title, artist: ev.song.artist || ev.song.channel || 'YouTube' };
+  else if (ev.kind === 'state') {
+    state.ytPlaying = ev.state === 1 || ev.state === 3;
+    if (ev.state === 1 && ev.ad) showNotice(youtubeProblem('ad').text);
+  } else if (ev.kind === 'page') showNotice(youtubeProblem(ev.problem).text);
+  else if (ev.kind === 'closed' || ev.kind === 'error') {
+    const code = ev.kind === 'closed' ? 'closed' : ev.code;
+    if (state.source === 'youtube') endYoutube(code); else ytError = code; // (not live yet: useYoutube says it, once the capture returns)
+  }
+});
+
 async function useDemo() {
   const ticket = ++picking;
   audioSession('playback');
   await ac.resume();
   if (outdated(ticket)) return;
   detach();
-  state.demo = makeDemo(ac);
+  state.demo = makeDemo(ac, songOut);
   attach(state.demo.out, 'demo', 'demo beat');
 }
 
@@ -486,13 +571,13 @@ async function playElement(source, label, load) {
   const el = new Audio();
   load(el);
   const node = ac.createMediaElementSource(el);
-  node.connect(ac.destination);
+  node.connect(songOut);
   state.el = el;
   attach(node, source, label);
   try { await el.play(); } catch (err) {
     if (state.el !== el) return; // a newer source already took over
     detach();
-    state.source = null;
+    state.source = null; paintHear();
     state.label = '';
     document.body.classList.remove('live');
     $('status').classList.remove('on');
@@ -584,7 +669,7 @@ function stopSource() {
   picking++; // (a pick still opening gives up)
   detach();
   takeover.stop(); y2k.stop(); storm.stop(); // (and the drop effects go with it)
-  state.source = null;
+  state.source = null; paintHear();
   state.label = '';
   state.stopped = was;
   document.body.classList.remove('live');
@@ -677,7 +762,7 @@ function stopPlayback() {
   queuing++;
   detach();
   takeover.stop(); y2k.stop(); storm.stop(); // (and the drop effects go with it)
-  state.source = null;
+  state.source = null; paintHear();
   state.label = '';
   document.body.classList.remove('live');
   $('status').classList.remove('on');
@@ -867,11 +952,37 @@ function codeBox() {
 // Each code line's text as it is now (or is being typed toward), by line id.
 const lineTexts = () => Object.fromEntries(LINE_IDS.map((id) => [id, view.lines[id].target || view.lines[id].shown]));
 
+songOut = ac.createGain();
+ownOut = ac.createGain();
+songOut.connect(ac.destination);
+ownOut.gain.value = 0;
+ownOut.connect(ac.destination);
+
+// The song switch (#hear; song-switch.js): the song, or Toaster's version of it, the code on screen played with Toaster's own sounds (own-play.js).
+function paintHear() {
+  const box = $('hear');
+  if (!box) return;
+  box.hidden = !state.source || WIDGET || !!TAKE;
+  for (const b of box.querySelectorAll('button[data-hear]')) b.setAttribute('aria-pressed', String((hear?.mode ?? SONG) === b.dataset.hear));
+  box.classList.toggle('own', hear?.mode === OWN);
+}
+hear = createSongSwitch({
+  ctx: ac, songOut, ownOut, getSource: () => state.source, say: (text) => showNotice(text),
+  player: createOwnPlayer({
+    now: () => ac.currentTime, texts: lineTexts, sound: makeSynth(ac, ownOut),
+    phase: () => (Number.isFinite(eng.bar) ? ((eng.bar % 4) + 4) % 4 : 0),
+    playing: () => state.source === 'demo' || (!!state.el && !state.el.paused && !state.el.ended),
+  }),
+  onChange: () => { paintHear(); tapRecording(); flashStatus('hearing ' + WORDS[hear.mode]); },
+});
+$('hear').onclick = (e) => { const b = e.target.closest('button[data-hear]'); if (b) hear.set(b.dataset.hear); };
+
 function currentSong() {
   if (TAKE?.song) return TAKE.song; // (a copy: the song the take was of, not the silent source it listens through)
   if (state.manual) return state.manual;
   if (state.source === 'system') return pausedButHeardElsewhere() ? null : state.winSong;
   if (state.source === 'radio') return state.radioSong;
+  if (state.source === 'youtube') return state.youtubeSong;
   if (state.source === 'demo') return { title: 'demo_beat', artist: 'Toaster' };
   const q = liveQueue();
   if (q) { const t = q.tracks[q.index]; return { title: t.title, artist: t.artist || 'File' }; } // (the library's names, from the tags and the folders)
@@ -1016,6 +1127,7 @@ function kickVisuals(s) {
   lens.kick(s, state.calm);
   handPoints.kick(s, state.calm);
   fire.kick(s, state.calm);
+  if (VISUALS[state.visual] === 'arcs') arcs.kick(s, state.calm);
   portal.kick(s, state.calm);
   // the ones that punch the whole picture's light (the tunnel's flash, the warp, the camera's and
   // the card's glitches) sit out with fewer flashes on
@@ -1039,8 +1151,9 @@ eng.on.drop = (pressed = false) => {
   if (VISUALS[state.visual] === 'worlds') worlds.drop(t, eng.bar);
   if (VISUALS[state.visual] === 'chrome') chrome.splash(state.calm);
   if (VISUALS[state.visual] === 'fire') fire.drop(t);
+  if (VISUALS[state.visual] === 'arcs') arcs.drop();
   portal.drop(t, eng.tempo.P || 0.5); // (the glass: you, back in view for a beat)
-  if (state.blocks && state.blockLook === 'game') punch.drop(t, eng.tempo.P);
+  if (blocksShown() && state.blockLook === 'game') punch.drop(t, eng.tempo.P);
   if (state.crt && !state.calm) { replay(document.body, 'jolt'); crtStatic(); }
   const mode = DROPS[state.drop];
   // a bar's length in seconds; half a second a beat if the tempo isn't known yet
@@ -1065,7 +1178,7 @@ eng.on.newSong = () => {
 // perfect copy of a file's take, which listens through no element, hears it the same). The radio's
 // stream always plays, and a long silence on it is dead air or the next song (which brings its own
 // title), not a quiet part.
-eng.song = () => ({ known: !!currentSong(), playing: (state.source === 'system' && !!state.winSong && !!state.winPlaying) || (state.source === 'file' && !state.el?.ended) });
+eng.song = () => ({ known: !!currentSong(), playing: (state.source === 'system' && !!state.winSong && !!state.winPlaying) || (state.source === 'file' && !state.el?.ended) || (state.source === 'youtube' && state.ytPlaying) });
 
 // ---------------------------------------------------------------- look
 
@@ -1107,6 +1220,24 @@ function stepTheme(t) {
   if (coverTheme.update(art ? paletteOf(art) : null, t)) applyTheme(t);
 }
 
+// The cover's colours for the arcs: the dynamic theme's own (the cover's, eased between songs) when that theme is on, else the
+// song's cover as it is; none (the ice ramp) with no cover.
+// The colours the code's glass panes use over the arcs: the ground, off-white text, the ramp's core for the highlight (style.css body.arcs-on is the plates' side)
+function arcsCol() { return { ...col, bg: [28, 28, 28], fg: [244, 241, 234], accent: arcs.core }; }
+// The one line the arcs set in type at a song's start: the song's own title. A file with no tags (no artist: "File") is named by its file name, which for
+// "title-artist" reads with the artist as its last hyphened part ("bangarang-skrillex"): the type shows the song part alone. (Tagged songs
+// and Spotify's are as songNames has them; a name with spaces in it keeps them, "Artist - Title" already gives the title.)
+function arcsTitle() {
+  const s = currentSong(), song = songNames(s).song;
+  return s?.title && realArtist(s.artist) ? song : fileSong(song);   // (no real artist: a file with no tags, whose title is its file name)
+}
+
+function arcsPalette(t) {
+  if (THEMES[state.theme] === 'dynamic') return coverTheme.palette(t);
+  const art = songArt();
+  return art ? paletteOf(art) && fullPalette(paletteOf(art)) : null;
+}
+
 function applyTheme(now = nowSec()) {
   const root = document.documentElement, dynamic = THEMES[state.theme] === 'dynamic';
   if (state.theme === 0) delete root.dataset.theme;
@@ -1136,7 +1267,7 @@ function setVisual(i) {
   state.visual = i;
   const mode = VISUALS[i];
   if (!FIELD_VIS.includes(mode)) field.clear();
-  for (const [name, v] of [['tunnel', tunnel], ['spiral', spiral], ['pitchwheel', wheel], ['warp', warp], ['cuts', cuts], ['worlds', worlds], ['chrome', chrome], ['spaghetti', spaghetti], ['earth', earth], ['backrooms', backrooms], ['spectrogram', spectro], ['scenery', scenery], ['lanes', lanes], ['fire', fire]]) if (mode !== name) v.clear();
+  for (const [name, v] of [['tunnel', tunnel], ['spiral', spiral], ['pitchwheel', wheel], ['warp', warp], ['cuts', cuts], ['worlds', worlds], ['chrome', chrome], ['spaghetti', spaghetti], ['earth', earth], ['backrooms', backrooms], ['arcs', arcs], ['spectrogram', spectro], ['scenery', scenery], ['lanes', lanes], ['fire', fire]]) if (mode !== name) v.clear();
   $('b-visual').textContent = visName(mode) + ' ▾';
   queueMicrotask(footerKeys); // (A's word follows the background; after the page's first run, once the keys are set up)
   document.body.classList.toggle('worlds-on', mode === 'worlds');
@@ -1231,11 +1362,20 @@ function nextScene() {
 // (a copy starts from the live page's: rolled here, it would be rolled from this page's own seed, before the take's is set)
 let autoScene = Number.isInteger(TAKE?.autoScene) ? TAKE.autoScene : Math.floor(clock.rng('auto-scene', 0)() * 64), autoSceneAt = -99;
 const autoScenes = () => scenery.scenes;
+// A first visit to the WEBSITE (HN, Dec 10; Colin's pick): nothing saved yet, the scene on auto. It opens on the sharks, in the
+// theme's colours (the blue-screen water), without the code blocks over them (the shark reel's look, the code lines stay). All three
+// last only until the first scene change or the code look being picked, and none is saved. The desktop app's first run is untouched.
+let firstSceneHold = false;   // (set after the settings load) the first source keeps the scene the page opened on
+let firstThemed = false;      // the sharks in the theme's colours
+let firstNoBlocks = false;    // no code blocks
+const blocksShown = () => state.blocks && !firstNoBlocks;
 const sceneShown = () => (state.sceneryScene === 'auto' ? autoScenes()[autoScene % autoScenes().length] : state.sceneryScene);
 function nextAutoScene() {
   const t = nowSec();
   if (t - autoSceneAt < 20) return; // (a new source and the engine can both say so, for one song)
   autoSceneAt = t;
+  if (firstSceneHold) { firstSceneHold = false; return; }   // (a first visit's first source keeps the scene it opened on)
+  firstThemed = false; firstNoBlocks = false;
   autoScene++;
 }
 function setStrength(i, say) {
@@ -1246,6 +1386,7 @@ function setStrength(i, say) {
 }
 
 function setBlocks(on) {
+  firstNoBlocks = false;
   state.blocks = on;
   if (!on) punch.clear();
   $('b-blocks').classList.toggle('on', on);
@@ -1751,7 +1892,12 @@ function openStrudelLink(url, rebuilt, bars = 0, age = 0) {
 let makingForO = false;
 async function openSong() {
   if (makingForO) return;
-  if (!window.nc?.saveSong) { openInStrudel(); return; }   // (a browser tab has no app to rebuild with)
+  // (a browser tab has no app to rebuild with: O is the live code there. The website's nc has a saveSong too (X downloads the .mid and
+  // .txt), so the website is told by its platform, not by saveSong alone: HN, Dec 10, a visitor's O rebuilt and downloaded a .txt)
+  if (!window.nc?.saveSong || window.nc?.platform === 'web') {
+    if (!state.source) { showNotice('Nothing is playing yet: start the demo or your own music, then press ▶ play code to hear its code in Strudel.'); return; }
+    openInStrudel(); return;
+  }
   if (exporting) { flashStatus('still exporting: press O again when it has finished'); return; }
   makingForO = true;
   try {
@@ -2177,11 +2323,12 @@ async function writeRecording(s) {
 // mid-recording.
 function tapRecording() {
   const tap = rec.session?.tap;
-  if (!tap || tap.node === state.node) return;
+  const src = hear?.mode === OWN ? ownOut : state.node; // (a recording has what is heard: Toaster's version while the song switch is on it)
+  if (!tap || tap.node === src) return;
   try { tap.node?.disconnect(tap.delay); } catch { /* gone */ }
-  tap.node = state.node;
+  tap.node = src;
   tap.delay.delayTime.value = recDelay();
-  state.node?.connect(tap.delay);
+  src?.connect(tap.delay);
 }
 
 // The perfect take (stream B): with the perfect copy on (Ctrl+K, "perfect copy"), a tap (take-tap.js) keeps the last 30 s of
@@ -2522,6 +2669,9 @@ const LAYER_ON = {
   // the worlds, the chrome, the spaghetti and the Earth, and an empty canvas that isn't see-through is a black sheet: those four drew
   // black after a visit to the backrooms, till Toaster was started again)
   backrooms: () => VISUALS[state.visual] === 'backrooms',
+  arcs: () => VISUALS[state.visual] === 'arcs',
+  arcsgrain: () => VISUALS[state.visual] === 'arcs',
+  arcstype: () => VISUALS[state.visual] === 'arcs', // (a section's one line of type, while the code is hidden) // (the film grain over the light, under the code: a page layer, not a canvas)
   spectro: () => VISUALS[state.visual] === 'spectrogram',
   spectrobox: () => VISUALS[state.visual] === 'spectrogram',
   scenery: () => VISUALS[state.visual] === 'scenery',
@@ -2529,7 +2679,7 @@ const LAYER_ON = {
   field: () => FIELD_VIS.includes(VISUALS[state.visual]),
   asciicam: () => cam.on && state.ascii && !asciiCam.waiting,
   orb: () => state.orb,
-  punch: () => state.blocks,
+  punch: () => blocksShown(),
   segcam: () => cam.on && (state.eyes || CAM_FX[state.camFx] === 'windows'),
   lens: () => cam.on,
   portal: () => cam.on,
@@ -2580,8 +2730,9 @@ function drawFrame(t) {
   // (with the windows effect, the windows show you as text instead: you're only in them)
   if (cam.on && state.ascii && CAM_FX[state.camFx] !== 'windows') asciiCam.draw(t, eng, 'cam', col, cam);
   { // (the code's plates darker over a pale Earth view: earth.js sampleLuma; the glass panes by how pale, eased so a clip's change of light is not a jump)
+    { const ao = mode === 'arcs'; if (document.body.classList.contains('arcs-on') !== ao) document.body.classList.toggle('arcs-on', ao); } // (style.css: near-black code panels over the light)
     const br = mode === 'earth' && earth.bright; if (document.body.classList.contains('earth-bright') !== br) document.body.classList.toggle('earth-bright', br);
-    const want = mode === 'earth' ? Math.max(0, Math.min(1, (earth.luma - 0.11) / 0.11)) : 0;
+    const want = mode === 'earth' ? Math.max(0, Math.min(1, (earth.luma - 0.11) / 0.11)) : mode === 'arcs' ? 1 : 0; // (the arcs: the panes tint hard, near-black, as the plates do: style.css body.arcs-on)
     paleEase += (want - paleEase) * 0.12; if (Math.abs(want - paleEase) < 0.004) paleEase = want;
     post.setPale(paleEase);
   }
@@ -2596,7 +2747,7 @@ function drawFrame(t) {
   } else if (mode === 'backrooms') {
     backrooms.draw(t, eng, { offset: syncOffset() });
     if (backrooms.failed && !backroomsSaid) { backroomsSaid = true; flashStatus('the backrooms come down the first time: no connection'); }
-  }
+  } else if (mode === 'arcs') arcs.draw(t, eng, { calm: state.calm, palette: arcsPalette(t), box: codeBox, hidden: state.codeHidden, title: arcsTitle(), reel: state.vertical });
   else if (mode === 'worlds') {
     const played = ['bd', 'sd', 'hhc', 'hho'].filter((id) => eng.presentAt(id, t)).map((id) => ({ bd: 'kick', sd: 'clap', hhc: 'hats', hho: 'open hats' })[id]).join(' ');
     worlds.draw(t, eng, { song: currentSong(), lines: Object.values(lineTexts()).filter(Boolean), played, chord: eng.key ? `${NOTES[eng.key.root]} ${eng.key.mode}` : '', codeBox, col });
@@ -2604,7 +2755,7 @@ function drawFrame(t) {
   else if (mode === 'chrome') chrome.draw(t, eng, { song: currentSong(), calm: state.calm, collage: state.chromeCollage });
   else if (mode === 'spaghetti') spaghetti.draw(t, eng, { col, calm: state.calm, offset: syncOffset(), picture: songArt(), endless: state.spaghettiKind === 'endless' });
   else if (mode === 'spectrogram') spectro.draw(t, eng, { theme: THEMES[state.theme], themed: state.spectroTheme, offset: syncOffset(), stops: THEMES[state.theme] === 'dynamic' ? themeLook?.terrain || heatStops(col.fg) : null });
-  else if (mode === 'scenery') scenery.draw(t, eng, { col, offset: syncOffset(), colours: state.sceneryTheme ? 'theme' : 'own', palette: themeLook?.scene || null, strength: STRENGTHS[state.strength][1], scene: sceneShown(), open: state.codeHidden });
+  else if (mode === 'scenery') scenery.draw(t, eng, { col, offset: syncOffset(), colours: state.sceneryTheme || (firstThemed && state.sceneryScene === 'auto') ? 'theme' : 'own', palette: themeLook?.scene || null, strength: STRENGTHS[state.strength][1], scene: sceneShown(), open: state.codeHidden });
   else if (mode === 'lanes') lanes.draw(t, eng, col, syncOffset());
   else if (mode === 'cuts') cuts.draw(t, eng, col, syncOffset(), state.calm, { lines: lineTexts(), cam: cam.frame, art: songArt() });
   // (a background still compiling, the window black: the field of glyphs over it, see wait.js)
@@ -2617,8 +2768,8 @@ function drawFrame(t) {
     setTimeout(() => worlds.warm(), 30000);
   }
   if (state.orb) orb.draw(t, eng, col, syncOffset(), (out, at) => bands(eng, out, 40, 14000, at), storm.orbRect(stageRect()));
-  if (state.blocks) punch.setBackdrop(mode !== 'off');
-  if (state.blocks) punch.draw(t, eng, col, syncOffset(), mode === 'worlds' || mode === 'chrome' || mode === 'spaghetti', state.blockLook, currentSong()?.title, WIDGET ? 'widget' : state.mini, THEMES[state.theme] === 'pink' ? 'pink' : 'blue');
+  if (blocksShown()) punch.setBackdrop(mode !== 'off');
+  if (blocksShown()) punch.draw(t, eng, col, syncOffset(), mode === 'worlds' || mode === 'chrome' || mode === 'spaghetti', state.blockLook, currentSong()?.title, WIDGET ? 'widget' : state.mini, THEMES[state.theme] === 'pink' ? 'pink' : 'blue');
   if (card.shown) card.draw(t, eng, { song: currentSong(), source: state.label, frame: cam.frame, face: meshFace() || cam.face, art: songArt() }, col);
   cam.draw(col, camRect(), { mask: tracker.mask, bar: eng.bar });
   if (dotCamOn()) dotCam.draw(t, { video: cam.video, mask: tracker.mask, rect: camRect(), eng, mirror: cam.mirrored, offset: syncOffset() });
@@ -2652,7 +2803,7 @@ function drawFrame(t) {
     if (handLog.on) handLog.update(t, tracker.hands, { place: cam.place, rect: cam.rect, portal: portal.state, lens: lens.showing, sign: gestures.holding });
     if (state.eyes || windows) segcam.draw(t, { ...where, face: tracker.face, eyes: state.eyes, windows, frame: cam.frame, ascii: state.ascii });
   } else handPoints.clear();
-  post.draw(t, eng, col, syncOffset());
+  post.draw(t, eng, mode === 'arcs' ? arcsCol() : col, syncOffset()); // (the glass panes' tint over the arcs: near-black, not the theme's blue)
   // (the hands the glass blob follows: only with the setting on and the blob showing; a portal window open has the hands to itself. __nc.handsFeed,
   // a test's, stands in for the camera: a function of the time answering { hands, place }, so a replay of recorded hands can drive it with no camera on.
   // __nc.glassStats counts what drawing the glass costs this page's thread, for the frame-cost checks.)
@@ -2680,6 +2831,8 @@ $('go-demo').onclick = run(useDemo);
 $('go-file').onclick = () => $('file').click();
 $('go-input').onclick = run(chooseInput);
 $('radio').onsubmit = (e) => { e.preventDefault(); useRadio($('radio-url').value).catch(showError); }; // (its button, or Enter in the field)
+if (window.nc?.youtubeOpen) $('yt').hidden = false; // (a YouTube link plays in the app: its own player window; a browser has none)
+$('yt').onsubmit = (e) => { e.preventDefault(); useYoutube($('yt-url').value).catch(showError); };
 $('file').onchange = () => { const f = $('file').files[0]; if (f) useFile(f).catch(showError); $('file').value = ''; };
 $('b-source').onclick = () => showMenu();
 // (on a touch screen, with no Esc: the menu closes with its button, or a tap beside it)
@@ -2975,6 +3128,8 @@ const sceneName = (scene) => SCENE_NAMES[scene] || scene;
 const screenName = (screen) => SCREEN_NAMES[screen] || screen;
 const paletteEntries = () => [
   ...actionCommands(ACTIONS, K),
+  { id: 'hear', name: 'hear the song or toaster\'s version of it', key: '', aliases: ['hear', 'toaster', 'version', 'synth', 'mute the song', 'switch', 'the song', 'strudel', 'code'], run: () => hear.toggle() },
+  { id: 'help', name: 'help: the keys and how it works', key: '?', aliases: ['help', 'how', 'tutorial', 'keys', 'guide'], run: () => $('help').showModal() },
   ...scenery.scenes.map((scene) => ({
     id: 'scene:' + scene, name: sceneName(scene).replace(/^the /, ''), aliases: scene === 'koi' ? ['koi pond'] : [],
     run: () => { state.sceneryScene = scene; state.sceneryTheme = false; setVisual(VISUALS.indexOf('scenery')); flashStatus('scene: ' + sceneName(scene)); },
@@ -3004,6 +3159,7 @@ const paletteEntries = () => [
   })),
   { id: 'earth:all', name: 'earth (all): a new view every 8 bars', aliases: ['earth', 'the earth', 'earth tour', 'all earth', 'cycle earth', 'nasa', 'space'],
     run: () => { setEarthView('all', false); setVisual(VISUALS.indexOf('earth')); flashStatus(earthLabel()); } },
+  { id: 'vis:arcs', name: 'arcs: flowing light in the cover\'s colours', aliases: ['arcs', 'light', 'flowing light', 'ribbons', 'wrapped', 'rings'], run: () => setVisual(VISUALS.indexOf('arcs')) },
   { id: 'vis:backrooms', name: 'the backrooms', aliases: ['backrooms', 'liminal', 'liminal spaces', 'yellow rooms'], run: () => setVisual(VISUALS.indexOf('backrooms')) },
   ...BLOCK_LOOKS.map((look) => ({
     id: 'look:' + look, name: 'code look: ' + ({ game: 'handheld game', blocks: 'punchcard' }[look] || look),
@@ -3056,6 +3212,7 @@ const paletteEntries = () => [
 ];
 const palette = createPalette({
   document, window, entries: paletteEntries, fail: showError,
+  linkRow: (text) => (window.nc?.youtubeOpen ? youtubeRow(text, (t) => useYoutube(t), (msg) => showError(new Error(msg))) : null), // (a YouTube link pasted into the finder)
   blocked: () => WIDGET || !$('menu').hidden || !!document.querySelector('dialog[open]'),
 });
 $('search-commands').onclick = () => { $('help').close(); palette.open(); };
@@ -3506,7 +3663,7 @@ window.startSystemAudio = () => useSystem().catch((err) => {
 
 // For testing from tools/cdp.mjs: lets a script drive the app (e.g. run the demo silently).
 const prepareFrame = (t) => Promise.all([scenery.prepare(t), spaghetti.prepare(), earth.prepare(t), backrooms.prepare(t)]);
-window.__nc = { codeHold, glPool, clock, drawFrame, codeTick, prepareFrame, analysers: { fast, mid, slow }, get artImg() { return artImg; }, get col() { return col; }, songArt, nowPlaying, radioTitle, radioCovers, coverTheme, useFile, eng, state, view, ac, cam, takeover, y2k, punch, card, glass, orb, cuts, worlds, tracker, lens, portal, segcam, gestures, handLog, setHush, meshFace, openInStrudel, strudelProgram, strudelLink, attach, syncOffset, useDemo, useSystem, useInput, setCalm, setVisual, setBlocks, palette, paletteEntries, updateHints, bugReport, misreadReport, retainBugError, choosePreset, presetSetters, setOrb, setGlass, toggleLayout, toggleCard, showMenu, controls, playerBar, setPlayerBar, setPlayerRec, stopSource, get library() { return libraryPanel.panel; }, get librarySrc() { return librarySrc; }, loadLibrary: () => libraryPanel.ready(), playQueue, nextTrack, previousTrack, stopPlayback, setQueueRepeat, setQueueShuffle, currentSetup, saveSetupAsScene, runPreset, get queue() { return liveQueue(); }, get ear() { return ear; } };
+window.__nc = { hear, songOut, ownOut, codeHold, glPool, clock, drawFrame, codeTick, prepareFrame, analysers: { fast, mid, slow }, get artImg() { return artImg; }, get col() { return col; }, songArt, nowPlaying, radioTitle, radioCovers, coverTheme, useFile, eng, state, view, ac, cam, takeover, y2k, punch, card, glass, orb, cuts, worlds, tracker, lens, portal, segcam, gestures, handLog, setHush, meshFace, openInStrudel, strudelProgram, strudelLink, attach, syncOffset, useDemo, useSystem, useInput, setCalm, setVisual, setBlocks, palette, paletteEntries, updateHints, bugReport, misreadReport, retainBugError, choosePreset, presetSetters, setOrb, setGlass, toggleLayout, toggleCard, showMenu, controls, playerBar, setPlayerBar, setPlayerRec, stopSource, get library() { return libraryPanel.panel; }, get librarySrc() { return librarySrc; }, loadLibrary: () => libraryPanel.ready(), playQueue, nextTrack, previousTrack, stopPlayback, setQueueRepeat, setQueueShuffle, currentSetup, saveSetupAsScene, runPreset, get queue() { return liveQueue(); }, get ear() { return ear; } };
 // (for the clock harness, tools/clock-harness.mjs, and for whatever drives a render: the layers and what a look is made of)
 Object.assign(window.__nc, { setAutoScene: (n, at) => { autoScene = n; if (Number.isFinite(at)) autoSceneAt = at; }, lookWaiting, setPerfectCopy, takeBegin, takeEnd, takeState: () => ({ id: takeRec.id, tapping: !!takeRec.tap, runup: takeRec.blocks.length, making: !!takeRec.making }), VISUALS, BLOCK_LOOKS, THEMES, SPAGHETTI_KINDS, DROPS, scenery, chrome, spaghetti, spectro, warp, fire, tunnel, spiral, wheel, field, wait, storm, sceneShown, applyCard, setCrt, freshStart, setPostLook: (name) => setLook(name === 'none' ? 'off' : name, false), setGlassPlates: (on) => setGlassPlates(on, false) });
 // (the looks as they are now: the ones from outside come in after the page starts)
@@ -3521,6 +3678,10 @@ window.nc?.version?.().then((v) => {
 });
 
 loadSettings();
+if (state.firstRun && !desktopApp() && state.sceneryScene === 'auto' && !TAKE && !WIDGET) {   // (the website's first scene: the sharks, not one of eleven at random)
+  const i = autoScenes().indexOf('sharks');
+  if (i >= 0) { autoScene = i; firstSceneHold = true; firstThemed = true; firstNoBlocks = true; }
+}
 if (WIDGET) {
   Object.assign(state, { blocks: true, blockLook: 'game', visual: VISUALS.indexOf('off'), codeHidden: true, card: false, cardV: false, orb: false, glass: false, crt: false, firstRun: false });
   document.documentElement.classList.add('widget'); document.body.classList.add('widget');
@@ -3528,11 +3689,16 @@ if (WIDGET) {
 }
 $('radio-url').value = state.radio;
 newsRows();
-if (!window.nc?.saveSong) {   // (the website has no app to rebuild with: O is the live code there, and its words say that, not what the app's O does)
-  $('b-strudel').dataset.title = 'Open this code in Strudel, in your browser';
+if (!window.nc?.saveSong || window.nc?.platform === 'web') {   // (the website has no app to rebuild with: O is the live code there, and its words say that, not what the app's O does)
+  // (the header button reads "▶ play code" there, and stays on a phone: it is the only way to hear the code, HN Dec 10; see style.css)
+  document.documentElement.classList.add('web-site');
+  $('b-strudel').innerHTML = '▶ <span class="pc-play">play </span>code';
+  $('b-strudel').dataset.title = 'Open this code in Strudel, where you can play it and change it';
   const row = document.querySelector('#help tr[data-act="strudel"]');
   if (row) row.lastElementChild.textContent = 'open the code in Strudel';
   $('help-shift-o')?.remove();
+}
+if (!window.nc?.saveSong) {
   const x = document.querySelector('#help tr[data-act="export"]');   // (exporting works in the app, not in a browser)
   if (x) x.lastElementChild.textContent = 'export the song (in the app)';
 }
@@ -3543,6 +3709,7 @@ setVisual(state.visual);
 setStrength(state.strength);
 setCamFx(state.camFx);
 setBlocks(state.blocks);
+if (firstThemed) firstNoBlocks = true;   // (setBlocks just above clears it: a first visit opens without the code blocks)
 setOrb(state.orb);
 setGlass(state.glass);
 setCodeHidden(state.codeHidden, state.beatHidden);
@@ -3597,7 +3764,7 @@ const applySetup = (settings) => applyPreset({ name: 'take', settings }, { ...st
 // they are, so the wait changes nothing; then a moment for a compile's last driver work and the fonts)
 // (the look as it is now not ready: its shaders still compiling, its pictures not loaded; the replay asks before each frame, see take-replay.js)
 function lookWaiting() {
-  const mode = VISUALS[state.visual], w = { worlds, chrome, spaghetti, spectrogram: spectro, warp, scenery, earth, backrooms }[mode];
+  const mode = VISUALS[state.visual], w = { worlds, chrome, spaghetti, spectrogram: spectro, warp, scenery, earth, backrooms, arcs }[mode];
   return mode === 'scenery' ? !scenery.drawnScene || scenery.drawnScene !== sceneShown() : !!w?.waiting || !!w?.broken;
 }
 async function lookReady(t) {

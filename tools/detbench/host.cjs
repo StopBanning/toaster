@@ -23,7 +23,7 @@ app.whenReady().then(async () => {
   setTimeout(() => { console.error('detbench deadline'); app.exit(2); }, 4 * 3600 * 1000).unref();
   session.defaultSession.setPermissionRequestHandler((_w, _p, done) => done(false));
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (_d, done) => done({ cancel: true }));
-  const sources = Object.fromEntries(['engine', 'tape', 'codegen'].map((k) => [k, fs.readFileSync(path.join(root, 'renderer', k + '.js'), 'utf8')]));
+  const sources = Object.fromEntries(['engine', 'tape', 'codegen', 'kit'].map((k) => [k, fs.readFileSync(path.join(root, 'renderer', k + '.js'), 'utf8')]));
   sources.checks = fs.readFileSync(path.join(root, 'tools/checks.js'), 'utf8');
   const page = fs.readFileSync(path.join(__dirname, 'page.js'), 'utf8');
   const results = {};

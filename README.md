@@ -1,5 +1,7 @@
 # Toaster
 
+**A music visualizer that writes what it hears as live code.**
+
 Toaster hears whatever is playing on your Mac or PC (Spotify, YouTube, anything) and writes it out as live
 [Strudel](https://strudel.cc) code in front of you: named lines typed into a blank window, lighting up as they play.
 Around the code, the song plays out as dominoes, little worlds, a handheld rhythm game, or your own webcam, worked with
@@ -13,7 +15,7 @@ your hands. Toaster, as in Toaster Strudel.
 drummer would. It catches every hit and sorts it: a low thump is the kick, a snap is the clap, a tick is the hi-hat.
 From where the hits land it finds the tempo and the bar lines, and from the low notes and the harmony it works out the
 bass line, the chords and the key. Everything it's sure of gets typed in as a line of Strudel code that lights up as it
-plays, and it keeps rewriting as the song moves. No AI, just listening. It's a live sketch of the song, not a perfect copy.
+plays, and it keeps rewriting as the song moves. The live listening uses no AI, just signal processing. It's a live sketch of the song, not a perfect copy.
 
 ## Start here
 
@@ -23,6 +25,8 @@ plays, and it keeps rewriting as the song moves. No AI, just listening. It's a l
    the presets along the picker's top for a whole look in one click.
 3. **Use your own music.** In the browser: a tab's sound, your mic, an audio file or a radio stream (**S**). In the app:
    anything playing on your computer, straight away.
+4. **Hear the code.** Your song keeps playing while its code is written beside it. To hear the code itself, press
+   **▶ play code** on the website (or **O**): it opens in [strudel.cc](https://strudel.cc), ready to play and change.
 
 Lost? **?** lists every key, and **Ctrl+K** finds any command by name.
 
@@ -101,7 +105,7 @@ to read, edit and send yourself. The full detail of every key and every backgrou
 | Key | Does |
 | --- | --- |
 | S | audio source: system audio, demo beat, file, input, radio |
-| V | background: scenes, worlds, the Earth, the backrooms, chrome, spaghetti, spectrogram, lanes, cuts, fire, the code rain, off |
+| V | background: scenes, worlds, the Earth, the backrooms, arcs, chrome, spaghetti, spectrogram, lanes, cuts, fire, the code rain, off |
 | A | the next one of whatever's showing: the scene, the worlds' look, the Earth's view, the handheld's screen |
 | P | code look: dominoes, the handheld rhythm game, punchcard, none |
 | R | over the picture: the orb, the glass blob, both, none |

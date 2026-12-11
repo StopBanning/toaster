@@ -64,11 +64,13 @@ async function ({ job, sources, sr }, audio) {
       // (phase: the song starts this much after the first poll, as the app's timer can fall anywhere in a song's first 15 ms)
       const src = ac0.createBufferSource(); src.buffer = buffer; src.connect(bus); src.start(job.phase || 0, job.from || 0, duration);
     }
-    const e = createEngine({ fast, mid, slow, sampleRate: sr, ledger: null });
+    const { createKit } = await import(url(sources.kit)); // (the drum kit the song's drums sound like, kit.js: the app hands it to the engine)
+    const e = createEngine({ fast, mid, slow, sampleRate: sr, ledger: null, makeKit: createKit });
     e.reset({ top: !(job.from > 0) });
     e.resetAt = e.lastSound = 0;
-    e.song = () => ({ known: true, playing: false });
+    e.song = () => ({ known: !job.unnamed, playing: !!job.playing && !job.unnamed }); // (job.playing: --playing, a named song the system says is playing, as Spotify's is: a quiet gap is held 20 s, not 4; job.unnamed: --unnamed, a source that gives no title: YouTube in a browser on a Mac)
     e.tape = createTape();
+    e.tape.kit = () => (e.kit?.settled ? e.kit.bank : null); // (as the app wires it)
     resetCodegen();
     const from = (job.from || 0) - (job.phase || 0);
     let stretches = [], curStretch = null, beforeOrigin = null;
@@ -104,6 +106,7 @@ async function ({ job, sources, sr }, audio) {
     // (null: none) and the one its slot writes, the bass found in it (per beat, filled forward as the code writes them, else
     // the bar's one note; null: none new) and the one its slot writes, and the key shown after it
     const harmony = [], bass16 = [], tuning = [], SENT = {}, harmonyBar = e.harmonyBar;
+    const freeRows = new Set(); // (rows the free chord grid wrote before a lock: a song that locked has the real bars' only, as before the grid)
     e.harmonyBar = function (prevBar) {
       const T = this.tempo, slot = ((prevBar % 4) + 4) % 4, chord0 = this.lastChord, beats0 = this.bassBeats[slot];
       const start = T.t0 + (prevBar * 4 + T.down - T.n0) * T.P, len = 4 * T.P;
@@ -125,6 +128,7 @@ async function ({ job, sources, sr }, audio) {
       bass16.push([+(start + from).toFixed(3), +len.toFixed(4), this.bassSteps?.[slot] ? this.bassSteps[slot].slice() : null, this.bassBeats[slot] ? this.bassBeats[slot].slice() : null, this.slots[slot]?.bass ?? null, this.v?.bass?.shown ? this.v.bass.shown.map(Boolean) : null, this.v?.bd?.shown ? this.v.bd.shown.map(Boolean) : null]);
       harmony.push([+(start + from).toFixed(3), +len.toFixed(4), this.lastChord !== chord0 ? this.lastChord.name : null, this.slots[slot]?.chord?.name ?? null,
         fresh, written, this.key ? this.key.root + (this.key.mode === 'minor' ? 'm' : '') : null, inputs]);
+      if (this.free?.running) { freeRows.add(harmony[harmony.length - 1]); freeRows.add(bass16[bass16.length - 1]); }
     };
     // (bench instrumentation) the key line's inputs in order, for replaying it offline (keyreplay.mjs): [time, 'reset'], the
     // first chord heard [time, 'open', root, quality, its bass note (-1: none; undefined: an engine that doesn't take it)],
@@ -139,8 +143,9 @@ async function ({ job, sources, sr }, audio) {
       e.keyOpening = function (chord, ...rest) { keylog.push([at(), 'open', chord.root, chord.q, rest[0]]); return keyOpening.call(this, chord, ...rest); };
       e.keyBar = function (chord, bassPc, ...rest) {
         keylog.push([at(), 'bar', chord.root, chord.q, bassPc, this.keyShown !== shownAfter ? 1 : 0, +chord.score.toFixed(3), rest[0] ?? null]);
+        if (this.free?.running) freeRows.add(keylog[keylog.length - 1]);
         keyBar.call(this, chord, bassPc, ...rest);
-        shownAfter = this.keyShown;
+        if (!this.free?.running) shownAfter = this.keyShown; // (a free window's count is given back at a lock)
       };
     }
     const last = {};
@@ -179,6 +184,7 @@ async function ({ job, sources, sr }, audio) {
     const best = stretches[(song?.coverage?.selectedStretch ?? 1) - 1] || stretches.reduce((a, b) => !a || b.patterns > a.patterns ? b : a, null);
     const origin = song?.origin != null ? +(from + song.origin).toFixed(4) : (song ? (best && best.patterns >= 4 ? calcOrigin(song, best) : beforeOrigin) : null);
     tapeLog.push(['song', e.tempo.down]);
-    return { key: job.key, from: job.from || 0, seconds: duration, sr, beats, tempo, lines, notes: notes.slice(0, 400), truth, harmony, bass16, tuning, keylog, song, origin, tapeLog };
+    if (e.free?.done) for (const list of [harmony, bass16, keylog]) for (let i = list.length - 1; i >= 0; i--) if (freeRows.has(list[i])) list.splice(i, 1);
+    return { free: e.free && { on: e.free.on, done: e.free.done, n: e.free.n }, key: job.key, from: job.from || 0, seconds: duration, sr, beats, tempo, lines, notes: notes.slice(0, 400), truth, harmony, bass16, tuning, keylog, song, origin, tapeLog, kit: e.kit && { bank: e.kit.bank, why: e.kit.why, settled: e.kit.settled, kicks: e.kit.kicks.length, summary: e.kit.summary() } };
   } catch (error) { return { error: String(error.stack || error) }; }
 }

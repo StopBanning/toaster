@@ -6,6 +6,16 @@ export const NOTES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb'
 export const VOICES = ['bd', 'sd', 'hhc', 'hho', 'vox'];
 // Everything with a 16-step pattern: the voices, and the bass line's rhythm (which steps a bass
 // note starts on; the notes themselves are per bar, in slots).
+const FREE_AFTER = 20; // (seconds of sound with no tempo lock before the free chord grid starts: see freeGrid)
+const FREE_WIN = 3; // (and the seconds of one of its windows)
+// A chord, and the key it votes for, need harmony: notes that ring through the bar. In a bar, the share of the pitch readings that found a tonal peak at all
+// (a local maximum 8 dB above its neighbourhood: pitch()) has to be MIN_COVER. A drum machine's kicks and toms are notes that stop: 40 to 60 % of a bar's
+// readings (one bar in 19 at .75), on a synthetic groove at 120 bpm in three tunings. They used to be named as a chord and a key (a drums-only file,
+// "sweet_dreams_drums.mp3": a chord progression, HN dimatura, Dec 10). Real music: .90 or more of every bar on 24 songs (30 s each), and the 34 songs
+// of a second run (60 s each) lost no chord at .75.
+const MIN_COVER = 0.8, COVER_FROM = 8; // (a bar of fewer than 8 readings says nothing either way)
+const covered = (cover, frames) => frames < COVER_FROM || cover / frames >= MIN_COVER;
+const FREE_SCORE = 0.8; // (the chord score a window needs to count as tonal: see freeGrid)
 const BASS_HOLD = 4; // (steps a bass note holds on through, where no new note began)
 const BASS_STRONG = [4, 0.5]; // (the live riff: readings, and their share of the step's, a 16th's own pitch needs to stand against the beat's)
 const PARTS = [...VOICES, 'bass'];
@@ -544,7 +554,8 @@ export function timingHypotheses(onsets, tonal, t, bpms) {
 
 // ---------------------------------------------------------------- the engine
 
-export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createEventLedger({ sampleRate: sr, startTime: nowSec() }) }) {
+// makeKit: kit.js's createKit, handed in by the app (this file loads on its own in tools, with no imports); without it the engine measures no kit and the code says the 909
+export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createEventLedger({ sampleRate: sr, startTime: nowSec() }), makeKit = null }) {
   const hzFast = sr / fast.fftSize, hzMid = sr / mid.fftSize, hzSlow = sr / slow.fftSize;
   const fastBand = (lo, hi) => [Math.max(1, Math.round(lo / hzFast)), Math.min(fast.frequencyBinCount - 1, Math.round(hi / hzFast))];
   const midBand = (lo, hi) => [Math.round(lo / hzMid), Math.round(hi / hzMid)];
@@ -695,10 +706,12 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       this.prevBeatBass = null;
       this.bassF0 = 0;
       this.barChroma = new Float32Array(12);
+      this.barCover = 0; // (the bar's readings that found a tonal peak: MIN_COVER, harmonyBar)
       this.barBass = new Float32Array(12);
       this.bassMidi = new Float32Array(128);
       this.tune = { c: 0, s: 0, est: 0 }; // (see tuning)
       this.barFrames = this.bassFrames = 0;
+      this.free = { sound: 0, last: null, n: 0, on: false, win: FREE_WIN, hist: [], pending: [] }; // (the free chord grid of a song with no beat: see freeGrid)
       this.bassSeen = this.chordSeen = -10;
       this.stepChroma = new Float32Array(12);
       this.stepN = 0;
@@ -726,6 +739,8 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       this.hhE = 0;
       this.hhPending = null;
       this.hhDurs = [];
+      this.kit = makeKit ? makeKit() : null; // (the drum kit this song's drums sound most like: kit.js)
+      this.kitQ = makeKit ? [] : null; // (kicks filed, to be measured once their tails are in)
       this.hhHit = { t: -10, step: -1, known: -10 };
       this.knobAcc = { bass: 0, chords: 0, hh: 0, n: 0 };
       this.knobs = { bassLpf: 600, chordLpf: 2400, hhGain: 0.5, hhMax: 1e-9 };
@@ -908,6 +923,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       const sHh = detectOnset(D.hh, fHh, t, true);
       if (sHh) this.hhOnset(t, sHh);
       this.hhTrack(t);
+      this.kitTick(t);
       this.bassTrack(t);
       // Drum hits need every tick (~66 a second). The long note analysis (a 16384-point FFT)
       // only needs about 22 a second and the melody one about 33, which saves most of the work.
@@ -951,6 +967,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       this.ledger?.event(t, { parts: [{ part: id, confidence: null }], strength: s,
         pitchClass: tok === null ? null : +tok, midi: null, cents: null,
         acousticConfidence: null, timingConfidence: null, status: 'observed', kind: 'onset' });
+      if (id === 'bd' && this.kitQ && this.kitQ.length < 6) this.kitQ.push(t);
       const v = this.v[id];
       v.prev = v.last;
       v.prevKnown = v.lastKnown;
@@ -1324,12 +1341,49 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       this.place(id, t, s, null, w);
     },
 
+    // How bright the hat band is now: log10 of the fast analyser's 8-16 kHz against its 3-8 kHz (kit.js: a 909's hat is metallic and
+    // bright, a drum machine of the 80s and a sampled hat sit lower)
+    hatBright() {
+      const db = this.fastDb, hz = sr / fast.fftSize, top = Math.min(db.length - 1, Math.floor(16000 / hz));
+      let lo = 0, hi = 0;
+      for (let k = Math.ceil(3000 / hz); k <= top; k++) { const e = 10 ** (db[k] / 10); if (k * hz < 8000) lo += e; else hi += e; }
+      return lo > 0 && hi > 0 ? Math.log10(hi / lo) : NaN;
+    },
+    // A bar closed: which drums played in it, for kit.js (a song with hardly any, an orchestral piece, is not a 909's)
+    kitBar() {
+      if (!this.kit || this.silent || !this.v || !this.tempo.locked) return;
+      const v = this.v, played = (id) => v[id].here && v[id].shown?.some(Boolean);
+      this.kit.addBar({ drum: played('bd') || played('sd'), hat: played('hhc') || played('hho') });
+    },
+
+    // A kick's low end, once its tail is in (0.27 s after it): where its pitch starts and how far it falls, and how much of it is left
+    // 100-160 and 190-260 ms on, against its first 40 ms and net of the bass under it (the 120-30 ms before it); kit.js reads the medians
+    kitTick(t) {
+      const q = this.kitQ;
+      while (q && q.length && t - q[0] >= 0.27) {
+        const kt = q.shift();
+        if (t - kt > 0.33) continue; // (the tail has left the analyser, a frame was missed)
+        slow.getFloatTimeDomainData(this.slowTime);
+        const ago = t - kt + 0.014, fs = sr / this.dec, buf = this.slowTime;
+        const at = (a, b) => lowSlice(buf, sr, this.lp, this.dec, ago - a, ago - b); // (from a to b seconds after the kick)
+        const rms = (x) => { let e = 0; for (const v of x) e += v * v; return Math.sqrt(e / Math.max(1, x.length)); };
+        const base = rms(lowSlice(buf, sr, this.lp, this.dec, ago + 0.12, ago + 0.03));
+        const e0 = rms(at(0, 0.04)), net = (x) => Math.max(0, x - base);
+        if (!(e0 > 1.5 * base) || e0 < 1e-5) continue; // (no clear kick over what was there: a bass note filed as a kick)
+        const a = lowPitch(at(0.005, 0.045), fs), b = lowPitch(at(0.06, 0.12), fs);
+        this.kit?.addKick({
+          start: a.r > 0.6 ? a.f : 0, late: b.r > 0.6 ? b.f : 0, fall: a.r > 0.6 && b.r > 0.6 && b.f > 0 ? a.f / b.f : NaN,
+          tail1: net(rms(at(0.10, 0.16))) / net(e0), tail2: net(rms(at(0.19, 0.26))) / net(e0),
+        });
+      }
+    },
+
     // Hi-hats: decide closed or open by how long each one rings, then place it.
     hhOnset(t, s) {
       if (this.hhPending) this.hhFinish(this.hhPending, t - this.hhPending.t);
       this.onsets.push({ t, id: 'hh', s });
       // A hat on top of a clap can't be timed: the clap's tail rings on. Call those closed.
-      this.hhPending = { t, s, peak: this.hhE, masked: t - this.det.sd.last < 0.03 };
+      this.hhPending = { t, s, peak: this.hhE, bright: this.hatBright(), masked: t - this.det.sd.last < 0.03 };
       const p = this.placeAt(t);
       this.hhHit = { t, step: p && Math.abs(p.off) <= 0.38 ? p.step : -1, known: nowSec() };
     },
@@ -1339,7 +1393,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       const p = this.hhPending;
       if (!p) return;
       const age = t - p.t;
-      if (age < 0.03) { p.peak = Math.max(p.peak, this.hhE); return; }
+      if (age < 0.03) { if (this.hhE > p.peak) { p.peak = this.hhE; p.bright = this.hatBright(); } return; }
       // How far it has died away ~60 ms in: a closed hat is 12+ dB down by then, an open one has
       // barely started. (More telling than when it rings out: a held note can hide that.)
       if (p.drop === undefined && age >= 0.06) p.drop = 10 * Math.log10(p.peak / Math.max(1e-20, this.hhE));
@@ -1356,6 +1410,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
         if (at && Math.abs(at.off) <= 0.38 && (!d || inRun(on, at.step, d))) this.place('hhc', p.t, p.s);
         return;
       }
+      if (Number.isFinite(p.bright)) this.kit?.addHat({ bright: p.bright, ring: Math.min(0.4, ring), drop: p.drop });
       const xs = this.hhDurs;
       xs.push(Math.log(Math.max(0.005, ring)));
       if (xs.length > 40) xs.shift();
@@ -1506,6 +1561,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
           this.beatChroma[i] += c[i];
         }
         this.stepN++;
+        this.barCover++;
       }
 
       // Count a frame toward the bass line only when the low end is actually playing.
@@ -1569,6 +1625,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       if (this.halveFor !== null) { const x = this.halveFor; this.halveFor = null; if (T.locked && T.half === x) this.halve(t, x); }
       if (!T.locked) {
         if (t - this.lastCol > 0.125) { this.lastCol = t; this.pushCol(); }
+        this.freeGrid(t);
         return;
       }
       const beatF = T.n0 + (t - T.t0) / T.P, beat = Math.floor(beatF);
@@ -2186,14 +2243,76 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       }
       return st;
     },
+    // A song with no beat to lock to (an orchestra, a pad, an ambient piece) used to write nothing at all: the chords, the key and
+    // the bass are read bar by bar, and a bar needs the beat's grid. After FREE_AFTER seconds of sound with no lock, a grid of
+    // its own runs: a window of FREE_WIN seconds is a "bar" for the chord, the bass note and the key (harmonyBar, free), with no
+    // drums, no tempo and no export. The first lock ends it (the real bars take over: the free windows' chords stay in the
+    // slots until the real ones overwrite them).
+    freeGrid(t) {
+      const F = this.free;
+      if (!F || F.done || this.tempo.locked || this.tempo.tapped) return;
+      if (this.silent) { F.last = null; return; }
+      if (F.last !== null) F.sound += Math.min(1, Math.max(0, t - F.last));
+      F.last = t;
+      if (!F.on) {
+        if (F.sound < FREE_AFTER) return;
+        F.on = true; F.sound = 0;
+        F.snap = this.freeState(); // (what the windows will touch, to give back at a lock: they are for a song with no beat)
+        F.mark = this.freeMark();
+        return;
+      }
+      if (F.sound < FREE_WIN) return;
+      F.sound -= FREE_WIN;
+      // the window's own chroma and bass: what the bar's totals gained since the last one (the totals themselves run on to the first real bar, as they always did)
+      const real = this.freeMark(), mk = F.mark;
+      const win = { c: real.c.map((x, i) => x - mk.c[i]), b: real.b.map((x, i) => x - mk.b[i]), m: real.m.map((x, i) => x - mk.m[i]), f: real.f - mk.f, g: real.g - mk.g, v: real.v - mk.v };
+      F.mark = { c: real.c.slice(), b: real.b.slice(), m: real.m.slice(), f: real.f, g: real.g, v: real.v };
+      // Only a tonal song: 4 of the last 6 windows name a chord with a score of FREE_SCORE or more (a piece of music: 22 of 23 windows of Morning Mood,
+      // 7 of 8 of an ambient test pad; talking names one in 4 of 8 and at .76 to .80). Windows wait till then, and are written together.
+      const ch = covered(win.v, win.f) ? bestChord(win.c, -1) : null;
+      F.hist.push(!!ch && ch.score >= FREE_SCORE);
+      F.pending.push(win);
+      if (F.hist.length > 6) F.hist.shift();
+      if (F.pending.length > 6) F.pending.shift();
+      if (F.hist.length < 4 || F.hist.filter(Boolean).length < 4) return;
+      for (const w of F.pending.splice(0)) this.freeWindow(w);
+    },
+    freeWindow(w) {
+      const F = this.free, real = this.freeMark();
+      this.barChroma = w.c; this.barBass = w.b; this.bassMidi = w.m; this.barFrames = w.f; this.bassFrames = w.g; this.barCover = w.v;
+      F.running = true; // (harmonyBar reads it: a wrapper around it, as the bench's, passes no flag along)
+      try { this.harmonyBar(F.n++); } finally { F.running = false; }
+      this.barChroma = real.c; this.barBass = real.b; this.bassMidi = real.m; this.barFrames = real.f; this.bassFrames = real.g; this.barCover = real.v;
+    },
+    freeMark() { return { c: this.barChroma, b: this.barBass, m: this.bassMidi, f: this.barFrames, g: this.bassFrames, v: this.barCover }; },
+    freeState() {
+      return {
+        slots: this.slots.map((x) => x && { ...x }), bassBeats: this.bassBeats.slice(), bassSteps: this.bassSteps.slice(), lastChord: this.lastChord, chordSeen: this.chordSeen, bassSeen: this.bassSeen,
+        key: this.key && { ...this.key }, keyBars: this.keyBars, keyCand: this.keyCand, keyCandN: this.keyCandN, keyShown: this.keyShown,
+        keyChords: this.keyChords.slice(), longChroma: this.longChroma.slice(), keyHome: this.keyHome.slice(),
+      };
+    },
+    // The first lock: the real bars take over from a clean slate, as if the free windows had never run (the songs that lock late, at 25 s or 55 s,
+    // are the same as before; only a song that never locks keeps what the windows wrote).
+    freeEnd() {
+      const F = this.free;
+      if (!F || !F.on || F.done) return;
+      const s = F.snap;
+      Object.assign(this, { slots: s.slots, bassBeats: s.bassBeats, bassSteps: s.bassSteps, lastChord: s.lastChord, chordSeen: s.chordSeen, bassSeen: s.bassSeen,
+        key: s.key, keyBars: s.keyBars, keyCand: s.keyCand, keyCandN: s.keyCandN, keyShown: s.keyShown });
+      this.keyChords.set(s.keyChords); this.longChroma.set(s.longChroma); this.keyHome.set(s.keyHome);
+      F.done = true; F.on = false;
+    },
     harmonyBar(prevBar) {
-      this.wobbleCheck();
+      const free = !!this.free?.running;
+      if (!free) this.wobbleCheck();
       let bassPc = -1, bmax = 0;
       const hasBass = this.bassFrames >= 0.25 * this.barFrames;
       if (hasBass) for (let i = 0; i < 12; i++) if (this.barBass[i] > bmax) { bmax = this.barBass[i]; bassPc = i; }
-      const chord = bestChord(this.barChroma, bassPc);
+      // (a bar whose notes come and go, a drum machine's kicks and toms, names no chord: and with no chord there is no vote for a key)
+      const chord = covered(this.barCover, this.barFrames) ? bestChord(this.barChroma, bassPc) : null;
       const T = this.tempo, barStart = T.t0 + (prevBar * 4 + T.down - T.n0) * T.P;
-      this.ledger?.harmony(barStart, barStart + 4 * T.P, chord
+      if (!free) this.ledger?.harmony(barStart, barStart + 4 * T.P, chord
         ? [{ name: chord.name, confidence: chord.score }] : [], chord ? 'chord' : 'unknown');
       // Bass usually plays the chord's root; prefer it when the two are close.
       if (chord && bassPc >= 0 && chord.root !== bassPc && this.barBass[chord.root] >= 0.75 * bmax) bassPc = chord.root;
@@ -2208,7 +2327,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       // Where it has one, that's the bar's bass note (it's right more often than the one the note
       // analysis hears: see bassTrack); the chord and the key still go by the analysis's.
       const tb = this.bt.bars.get(prevBar);
-      for (const k of this.bt.bars.keys()) if (k <= prevBar) this.bt.bars.delete(k);
+      if (!free) for (const k of this.bt.bars.keys()) if (k <= prevBar) this.bt.bars.delete(k);
       let beats = null, steps = null, tracked = -1;
       if (tb) {
         const all = new Map();
@@ -2243,14 +2362,14 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       // that make up half its step; elsewhere the beat's note, which has four times the readings behind it. The export keeps the 16ths as they are.)
       if (beats?.some((m) => m !== null) || midi > 0) this.bassSteps[slot] = steps?.some((m) => m !== null) ? this.liveRiff(steps, tb, beats) : null;
       const t = nowSec();
-      this.tape?.harmony(prevBar * 4 + this.tempo.down, chord, bassM > 0 ? bassM : null, this.bassSound.wobble, beats?.some((m) => m !== null) ? beats : null, steps?.some((m) => m !== null) ? steps : null);
+      if (!free) this.tape?.harmony(prevBar * 4 + this.tempo.down, chord, bassM > 0 ? bassM : null, this.bassSound.wobble, beats?.some((m) => m !== null) ? beats : null, steps?.some((m) => m !== null) ? steps : null);
       if (bassM > 0) this.bassSeen = t;
       if (chord) {
         this.chordSeen = t;
         this.lastChord = chord;
         this.keyBar(chord, bassPc, beats);
       }
-      this.updateKnobs();
+      if (!free) { this.updateKnobs(); this.kitBar(); }
       if (window.NC_DEBUG) {
         this.trace('bar', {
           bar: prevBar, slot, chord: chord?.name, score: chord && +chord.score.toFixed(3), bass: this.slots[slot]?.bass,
@@ -2260,7 +2379,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       this.barChroma.fill(0);
       this.barBass.fill(0);
       this.bassMidi.fill(0);
-      this.barFrames = this.bassFrames = 0;
+      this.barFrames = this.bassFrames = this.barCover = 0;
     },
 
     // The key line starts over (reset).
@@ -2778,6 +2897,7 @@ export function createEngine({ fast, mid, slow, sampleRate: sr, ledger = createE
       this.tape?.lock(bpm, T.down);
       this.note(what);
       const before = T.locked ? this.stepAt(t) : null;
+      this.freeEnd();
       T.locked = true;
       T.lockedAt = t;
       T.byFlux = beatAt !== undefined;

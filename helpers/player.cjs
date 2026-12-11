@@ -46,17 +46,25 @@ function parsePosition(output) {
 // helpers/mac/nowplaying reads) answers nothing: macOS 15.4 closed it to apps that aren't Apple's. One line, the fields
 // split by a character no title has: the app, the title, the artist, the state and (Spotify only) the cover's address.
 const NP_SEP = '\u001f';
+// Both players are asked, one line each (a player that answers is not the end of the asking: Spotify open and paused on a
+// song while Music plays another used to answer first, and Music was never asked), and parseNowPlaying picks the one playing.
 function macNowPlaying() {
-  const field = (app, extra) => `tell application "${app}" to return "${app}" & sep & (name of current track) & sep & (artist of current track) & sep & (player state as text) & sep & ${extra}`;
-  return `set sep to (ASCII character 31)\n` +
+  const field = (app, extra) => `tell application "${app}" to set npOut to npOut & "${app}" & sep & (name of current track) & sep & (artist of current track) & sep & (player state as text) & sep & ${extra} & linefeed`;
+  return `set sep to (ASCII character 31)\nset npOut to ""\n` +
     `if application "Spotify" is running then\n try\n ${field('Spotify', '(artwork url of current track)')}\n end try\nend if\n` +
-    `if application "Music" is running then\n try\n ${field('Music', '""')}\n end try\nend if\nreturn ""`;
+    `if application "Music" is running then\n try\n ${field('Music', '""')}\n end try\nend if\nreturn npOut`;
 }
-// { app, title, artist, playing, cover } or null (neither running, or nothing in it); a paused player counts, so the card keeps the song.
-function parseNowPlaying(output) {
-  const f = String(output).replace(/\r?\n$/, '').split(NP_SEP);
+// One answer's line: { app, title, artist, playing, cover } or null.
+function parseNowPlayingLine(line) {
+  const f = String(line).replace(/\r$/, '').split(NP_SEP);
   if (f.length < 5 || !f[1]) return null;
   return { app: f[0], title: f[1], artist: f[2] || null, playing: /^playing$|kPSP/i.test(f[3]), cover: /^https:\/\/i\.scdn\.co\/image\/[A-Za-z0-9]+$/.test(f[4]) ? f[4] : null };
+}
+// { app, title, artist, playing, cover } or null (neither running, or nothing in it). The player that is playing wins (Spotify
+// first, if both are); with none playing, the first that answers (a paused player counts, so the card keeps the song).
+function parseNowPlaying(output) {
+  const answers = String(output).split(/\r?\n/).map(parseNowPlayingLine).filter(Boolean);
+  return answers.find((a) => a.playing) || answers[0] || null;
 }
 
 // A pasted Spotify link, played in the Spotify app (the spotify section's first tier, which needs no sign-in). This is the one

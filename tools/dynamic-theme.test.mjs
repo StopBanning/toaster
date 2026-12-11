@@ -97,7 +97,7 @@ test('the two new modules are plain functions: no page, no imports, so the web b
   assert.match(read('spectro.js'), /const map = \(stops \|\| MAPS\[theme\] \|\| MAPS\.bluescreen\)\.map\(hex\)/);
   assert.match(app, /spectro\.draw\(t, eng, \{ theme: THEMES\[state\.theme\], themed: state\.spectroTheme, offset: syncOffset\(\), stops: THEMES\[state\.theme\] === 'dynamic' \? themeLook\?\.terrain \|\| heatStops\(col\.fg\) : null \}\);/);
   // and the scenes, in the theme's colours, its palette (with sceneryTheme off they keep their own: scenery.js)
-  assert.match(app, /scenery\.draw\(t, eng, \{ col, offset: syncOffset\(\), colours: state\.sceneryTheme \? 'theme' : 'own', palette: themeLook\?\.scene \|\| null,/);
+  assert.match(app, /scenery\.draw\(t, eng, \{ col, offset: syncOffset\(\), colours: state\.sceneryTheme \|\| \(firstThemed && state\.sceneryScene === 'auto'\) \? 'theme' : 'own', palette: themeLook\?\.scene \|\| null,/);
 });
 
 test('the news: one line for 0.4.28, lowercase, under T', () => {

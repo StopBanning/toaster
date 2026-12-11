@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>YouTube</title>
+<meta name="referrer" content="strict-origin-when-cross-origin" />
+<style>html, body { margin: 0; height: 100%; background: #000; overflow: hidden; } iframe { border: 0; width: 100%; height: 100%; display: block; }</style>
+</head>
+<body>
+<!-- The window a YouTube link plays in (issue 22): YouTube's own embedded player, listened to by the app (main.js; helpers/youtube-player.cjs) -->
+<iframe id="yt" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<script type="module" src="youtube-player.js"></script>
+</body>
+</html>

@@ -23,6 +23,8 @@ export function createTape() {
     // who(): the song playing, { name, about } (set by the app), noted with each bar, so a song
     // kept after it ended is still named after itself
     who: null,
+    // kit(): the drum bank the engine has settled on for the song playing, or null while it is still on the fallback (set by the app)
+    kit: null,
     // A new song. down: where the bar started in the one that's ending.
     reset(down = 0) {
       const done = api.song(down);
@@ -49,6 +51,7 @@ export function createTape() {
       if (!cur) return;
       cur.bars.push(Number.isFinite(t) ? { b: beat0 + cur.moved, parts, t } : { b: beat0 + cur.moved, parts });
       cur.who = api.who?.() || cur.who;
+      cur.bank = api.kit?.() || cur.bank;
     },
     // wob: the bass's filter sweeps a beat in that bar (2, 3, 4), or 0 (engine.js: wobbleCheck);
     // beats: its bass notes by the beat (4, null where none: engine.js bassTrack), or null
@@ -142,9 +145,9 @@ export function createTape() {
         // lines heard, goes with it as originLast, for the tune (tune.js) only; origin stays the fitted line's, which the bench scores)
         const P = 60 / best.bpm, ts = best.bars.filter((r) => Number.isFinite(r.t) && Number.isFinite(r.b)).map((r) => r.t - P * r.b).sort((x, y) => x - y);
         const at = ts.length >= 4 ? (ts.length % 2 ? ts[(ts.length - 1) / 2] : (ts[ts.length / 2 - 1] + ts[ts.length / 2]) / 2) : NaN;
-        return { bpm: Math.round(best.bpm * 1000) / 1000, bars, who: best.who || null, coverage, timeline, ...(Number.isFinite(at) && { originLast: at + P * (first * 4 + d + off) }) };
+        return { bpm: Math.round(best.bpm * 1000) / 1000, bars, who: best.who || null, bank: best.bank || null, coverage, timeline, ...(Number.isFinite(at) && { originLast: at + P * (first * 4 + d + off) }) };
       }
-      return { bpm: fit.bpm, bpmLast: best.bpm, origin: fit.at + fit.P * (first * 4 + d + off), bars, who: best.who || null, coverage, timeline };
+      return { bpm: fit.bpm, bpmLast: best.bpm, origin: fit.at + fit.P * (first * 4 + d + off), bars, who: best.who || null, bank: best.bank || null, coverage, timeline };
     },
   };
   return api;
@@ -331,13 +334,16 @@ function eventCode(es, bars, value) {
 // the chords and the bass in each of 16 songs (Nov 12, part-by-part renders). Colin on One More Time: "I can't really hear
 // underneath it". At .4 the drums are level with the tune, the whole export peaks at -1.8 dBFS (Gypsy Woman, 56-71 s), and the
 // hats keep their old ratio to the kick (.5 and .4 of it).
+// The kit the song's drums sound like (kit.js), noted with each bar like who; a song with none noted is on the 909.
+// (spelled out, not imported from kit.js: tests load this file as a data: URL; tools/kit.test.mjs checks they agree)
+const DEFAULT_BANK = 'RolandTR909';
 const DRUM_GAIN = { bd: '.4', sd: '.4', hhc: '.2', hho: '.16' };
-function blockCode(block) {
+function blockCode(block, bank = DEFAULT_BANK) {
   const es = block.flatMap((b, i) => barEvents(b).map((e) => ({ ...e, onset: i + e.onset, wob: b.wob || 0 })));
   const lines = [];
   for (const id of DRUMS) {
     const code = eventCode(es.filter((e) => e.part === id), block.length, () => TOKEN[id]);
-    if (code) lines.push(...code.map((c) => c.replace(/^note\(/, 's(') + `.bank("RolandTR909").gain(${DRUM_GAIN[id]})`));
+    if (code) lines.push(...code.map((c) => c.replace(/^note\(/, 's(') + `.bank("${bank}").gain(${DRUM_GAIN[id]})`));
   }
   for (const [id, sound] of [['bass', 'sawtooth'], ['chords', 'supersaw'], ['lead', 'square']]) {
     const selected = es.filter((e) => e.part === id);
@@ -354,7 +360,7 @@ export function songStrudel(song, about) {
   const S = songSections(song);
   const named = [], names = [];
   for (const P of S.parts) {
-    const code = blockCode(P.raw);
+    const code = blockCode(P.raw, song.bank || DEFAULT_BANK);
     if (code) {
       const name = String.fromCharCode(65 + (named.length % 26)) + (named.length >= 26 ? Math.floor(named.length / 26) : '');
       named.push([name, code]);
@@ -432,7 +438,7 @@ function compactFromExact(song, about, exact) {
       const key = barKey(raw);
       let name = known.get(key);
       if (!name) {
-        const lines = blockCode([raw]);
+        const lines = blockCode([raw], song.bank || DEFAULT_BANK);
         name = lines ? `${id}${known.size + 1}` : 'silence';
         if (lines) {
           const expressions = lines.map(compactLine);

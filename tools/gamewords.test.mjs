@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { say, sayKey, setLang, JA_WORDS } from '../renderer/gamewords.js';
+import { say, sayKey, setLang, JA_WORDS, LANGUAGES } from '../renderer/gamewords.js';
 import { textW, cellsOf, pixelCovers } from '../renderer/gameskins.js';
 import { DEVICES } from '../renderer/game.js';
 import { bootTitle } from '../renderer/gameboot.js';
@@ -58,4 +58,25 @@ test("a title the pixel font can't write (hiragana, kanji) still leaves somethin
   setLang('');
   assert.equal(bootTitle('Romantika'), 'ROMANTIKA');
   assert.equal(bootTitle('夜に駆ける'), 'NOW PLAYING');
+});
+
+// French, Portuguese and German (issues 8, 9, 10): machine translations, not checked by a native speaker (gamewords.js says so).
+// Each table answers every word Spanish does, every word is drawable in the pixel font, and the drum and pad labels are four cells at most.
+for (const lang of ['fr', 'pt', 'de']) {
+  test(`${lang}: every word of the Spanish table, drawable, pads in four cells`, () => {
+    const T = LANGUAGES[lang];
+    assert.deepEqual(Object.keys(T).sort(), Object.keys(LANGUAGES.es).sort());
+    setLang(lang);
+    for (const [k, v] of Object.entries(T)) assert.ok(pixelCovers(v) || pixelCovers(v.toUpperCase()), `${lang} "${k}" -> "${v}": no pixel letter`);
+    for (const k of ['KICK', 'CLAP', 'HATS', 'HAT', 'OPEN', 'BASS']) assert.ok(cellsOf(say(k)).length <= 4, `${lang} ${k} -> ${say(k)}`);
+    assert.equal(sayKey('A MINOR'), `A ${T.MINOR}`);
+    assert.equal(say('C#'), 'C#');
+    setLang('');
+    assert.equal(say('KICK'), 'KICK');
+  });
+}
+test('the device language picks fr, pt and de (also from a regional tag), and an unknown one stays English', () => {
+  for (const [tag, kick] of [['fr', 'KICK'], ['pt-BR', 'BUMB'], ['de-AT', 'KICK'], ['fr-CA', 'KICK']]) { setLang(tag); assert.equal(say('OPEN'), LANGUAGES[tag.slice(0, 2)].OPEN); assert.equal(say('KICK'), kick); }
+  setLang('sv'); assert.equal(say('OPEN'), 'OPEN');
+  setLang('');
 });

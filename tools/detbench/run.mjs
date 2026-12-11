@@ -86,6 +86,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const offsets = arg('offsets', '0').split(',').map(Number);
   const js = offsets.flatMap((o) => jobs(arg('sets', 'full,mid,kick,synth').split(','), arg('only')?.split(','), root)
     .map((j) => (o ? { ...j, key: `${j.key}@${o}`, offset: o / 1000 } : j)));
+  if (process.argv.includes('--playing')) for (const j of js) j.playing = true; // (a named song the system says is playing: eng.song().playing, as Spotify's is)
+  if (process.argv.includes('--unnamed')) for (const j of js) j.unnamed = true; // (the song's title is unknown, as it is for a song in a browser on a Mac: eng.song().known is false)
   if (arg('gain')) for (const j of js) j.gain = +arg('gain'); // (the level the engine hears at: 0.1 is 20 dB down, as an app turned down or a quiet microphone)
   const jobFile = out.replace(/\.json$/, '') + '.jobs.json';
   fs.writeFileSync(jobFile, JSON.stringify(js));

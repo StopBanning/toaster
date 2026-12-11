@@ -174,7 +174,7 @@ const slice = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a
 // make: what the rebuild gives (exportSong stands in for X's job, and sets lastRebuilt as the real one does; a function for one that takes time; null for none made).
 function page(answer, { make = null, via = 'Chrome', saveSong = true } = {}) {
   const flashed = [], notices = [], opened = [], flags = [], exports = [], shown = [];
-  const context = { songTitle, realArtist, openedSaid, song: null, state: { label: 'system audio' }, strudelLink: (c) => 'https://strudel.cc/#' + c, lineTexts: () => ({}), strudelProgram: () => 'live()', codeHold: { holding: false }, eng: { bar: 0, resets: 0 }, exporting: false, rec: { mr: null }, clips: { on: false },
+  const context = { songTitle, realArtist, openedSaid, song: null, state: { label: 'system audio', source: 'system' }, strudelLink: (c) => 'https://strudel.cc/#' + c, lineTexts: () => ({}), strudelProgram: () => 'live()', codeHold: { holding: false }, eng: { bar: 0, resets: 0 }, exporting: false, rec: { mr: null }, clips: { on: false },
     flashStatus: (s) => flashed.push(s), showNotice: (text, file, keep) => notices.push([text, file, keep]), currentSong: () => context.song,
     exportSong: async (o) => { exports.push(o); const r = typeof make === 'function' ? await make() : make; if (r) context.setRebuilt({ ...r, resets: context.eng.resets, at: Date.now() }); return r ? { ...r, resets: context.eng.resets, at: Date.now() } : null; },
     window: { nc: { saveSong: saveSong ? () => {} : undefined, strudelBrowser: async () => via, recShow: (f) => shown.push(f), openStrudel: async (u, rebuilt) => { opened.push(u); flags.push(rebuilt); if (typeof answer === 'function') return answer(); return answer; } }, open: (u) => opened.push('tab:' + u) } };
@@ -340,22 +340,31 @@ test('the Rebuilding notice does not stay up when nothing was made and nothing r
   assert.equal(hid.length, 0, 'but the words of another notice stay');
 });
 
-test('the website\'s help and the O button\'s tooltip keep the old words and have no Shift+O row (no app to rebuild with); the app\'s have the new ones', () => {
-  const block = slice("if (!window.nc?.saveSong) {   // (the website", "$('b-rec').dataset.title");
-  const mk = (saveSong) => {
-    const log = { removed: 0 }, btn = { dataset: { title: 'app words' } }, cell = { textContent: 'app help words' }, xCell = { textContent: 'app export words' };
-    const ctx = { window: { nc: saveSong ? { saveSong() {} } : undefined }, document: { querySelector: (q) => ({ lastElementChild: /export/.test(q) ? xCell : cell }) }, $: (id) => id === 'help-shift-o' ? { remove: () => { log.removed++; } } : btn };
+test('the website\'s help and the O button\'s words say what it does there (no app to rebuild with), with a "▶ play code" label and no Shift+O row; the app\'s keep theirs', () => {
+  const block = slice("if (!window.nc?.saveSong || window.nc?.platform === 'web') {   // (the website", "$('b-rec').dataset.title");
+  // nc: undefined (a browser tab), { saveSong, platform: 'web' } (the website: X downloads there, so it has a saveSong) or { saveSong, platform: 'darwin' } (the app)
+  const mk = (nc) => {
+    const log = { removed: 0, classes: [] }, btn = { dataset: { title: 'app words' }, innerHTML: 'strudel ↗' }, cell = { textContent: 'app help words' }, xCell = { textContent: 'app export words' };
+    const ctx = { window: { nc }, document: { documentElement: { classList: { add: (c) => log.classes.push(c) } }, querySelector: (q) => ({ lastElementChild: /export/.test(q) ? xCell : cell }) }, $: (id) => id === 'help-shift-o' ? { remove: () => { log.removed++; } } : btn };
     vm.runInNewContext(block, ctx);
     return { log, btn, cell, xCell };
   };
-  const web = mk(false);
-  assert.equal(web.btn.dataset.title, 'Open this code in Strudel, in your browser');
-  assert.equal(web.cell.textContent, 'open the code in Strudel');
-  assert.equal(web.xCell.textContent, 'export the song (in the app)', 'X saves in the app only');
-  assert.equal(web.log.removed, 1, 'the Shift+O row is gone');
-  const appRun = mk(true);
-  assert.equal(appRun.btn.dataset.title, 'app words'); assert.equal(appRun.cell.textContent, 'app help words'); assert.equal(appRun.xCell.textContent, 'app export words'); assert.equal(appRun.log.removed, 0);
+  for (const nc of [undefined, { saveSong() {}, platform: 'web' }]) {
+    const web = mk(nc);
+    assert.equal(web.btn.dataset.title, 'Open this code in Strudel, where you can play it and change it');
+    assert.equal(web.btn.innerHTML, '▶ <span class="pc-play">play </span>code', 'the label says what it does, and keeps "▶ code" on a phone');
+    assert.deepEqual(web.log.classes, ['web-site'], 'the class that keeps the button on narrow widths');
+    assert.equal(web.cell.textContent, 'open the code in Strudel');
+    assert.equal(web.log.removed, 1, 'the Shift+O row is gone');
+    // X saves in the app only: the website has a saveSong too (it downloads), so its words stay as they were
+    assert.equal(web.xCell.textContent, nc ? 'app export words' : 'export the song (in the app)');
+  }
+  const appRun = mk({ saveSong() {}, platform: 'darwin' });
+  assert.equal(appRun.btn.dataset.title, 'app words'); assert.equal(appRun.btn.innerHTML, 'strudel ↗'); assert.deepEqual(appRun.log.classes, []);
+  assert.equal(appRun.cell.textContent, 'app help words'); assert.equal(appRun.xCell.textContent, 'app export words'); assert.equal(appRun.log.removed, 0);
   assert.match(fs.readFileSync(new URL('../renderer/index.html', import.meta.url), 'utf8'), /<tr id="help-shift-o"><td>Shift\+<span data-k="strudel">O<\/span><\/td>/);
+  const css = fs.readFileSync(new URL('../renderer/style.css', import.meta.url), 'utf8');
+  assert.match(css, /html:not\(\.web-site\) #b-strudel \{ display: none; \}/, 'only the app\'s button goes under 1000 px');
 });
 
 test('a Mac with neither Chrome nor Edge: it says so before the work, rebuilds, and shows rebuilt.wav in its folder instead of opening a silent tab', async () => {
@@ -372,14 +381,26 @@ test('a Mac with neither Chrome nor Edge: it says so before the work, rebuilds, 
   assert.equal(p.notices.at(-1)[0], 'It needs Chrome or Edge to play the rebuilt song: rebuilt.wav is shown in its folder.');
 });
 
-test('O without the app (the website, a browser tab: nothing to rebuild with) opens the live code, as it always did', async () => {
+test('O without the app (a browser tab, or the website whose nc has a saveSong and a "web" platform) opens the live code, as it always did', async () => {
+  for (const nc of [undefined, { saveSong() {}, platform: 'web' }]) {
+    const p = page(null, { saveSong: false });
+    p.context.window = { nc, open: (u) => p.opened.push('tab:' + u) };
+    p.play(queen);
+    p.context.O(); await settle();
+    assert.equal(p.opened.length, 1);
+    assert.match(p.opened[0], /^tab:https:\/\/strudel\.cc\/#live\(\)/);
+    assert.deepEqual(p.exports, [], 'no rebuild, no download');
+  }
+});
+
+test('O on the website with nothing playing says to start the demo or music first, and opens nothing', async () => {
   const p = page(null, { saveSong: false });
-  p.context.window = { open: (u) => p.opened.push('tab:' + u) };
-  p.play(queen);
+  p.context.window = { nc: { saveSong() {}, platform: 'web' }, open: (u) => p.opened.push('tab:' + u) };
+  p.context.state.source = null;
   p.context.O(); await settle();
-  assert.equal(p.opened.length, 1);
-  assert.match(p.opened[0], /^tab:https:\/\/strudel\.cc\/#live\(\)/);
+  assert.deepEqual(p.opened, []);
   assert.deepEqual(p.exports, []);
+  assert.match(p.notices.at(-1)[0], /^Nothing is playing yet: start the demo or your own music, then press ▶ play code/);
 });
 
 test('Shift+O (and Shift-clicking the button) opens the live code in the default browser, rebuilt or not, with no reason said', async () => {
