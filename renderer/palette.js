@@ -32,19 +32,25 @@ export const ACTION_NAMES = {
   hide: 'hide header and footer', code: 'hide the code', full: 'fullscreen',
 };
 
+// (the words a stranger types: HN, Dec 10, 'hear' or 'file' found nothing)
+const ACTION_ALIASES = {
+  rec: ['rec', 'recording'],
+  strudel: ['play code', 'hear the code', 'hear', 'listen', 'play', 'code'],
+  source: ['file', 'audio file', 'mic', 'microphone', 'demo', 'start', 'youtube', 'spotify', 'music', 'song', 'system audio', 'radio'],
+};
 export function actionCommands(actions, keyOf) {
   return actions.map((a) => ({
     id: 'action:' + a.id,
     name: ACTION_NAMES[a.id] || a.id,
     key: keyOf(a.id),
-    aliases: a.id === 'rec' ? ['rec', 'recording'] : [],
+    aliases: ACTION_ALIASES[a.id] || [],
     run: a.run,
   }));
 }
 
 // The palette, a <dialog>. entries() gives the list each time it paints, blocked() says when it
-// mustn't open (another dialog or the menu is up), fail(err) shows an error an entry threw.
-export function createPalette({ document, window, entries, blocked, fail }) {
+// mustn't open (another dialog or the menu is up), fail(err) shows an error an entry threw, linkRow(text) gives a row for a pasted link or null.
+export function createPalette({ document, window, entries, blocked, fail, linkRow }) {
   const box = document.createElement('dialog');
   box.id = 'command-palette';
   box.setAttribute('aria-label', 'Search commands');
@@ -67,7 +73,8 @@ export function createPalette({ document, window, entries, blocked, fail }) {
     try { await row.run(); } catch (e) { fail(e); }
   };
   const paint = () => {
-    rows = matchCommands(entries(), input.value);
+    const link = linkRow?.(input.value); // (a pasted link is a row of its own, first: renderer/youtube-link.js)
+    rows = link ? [link, ...matchCommands(entries(), input.value)] : matchCommands(entries(), input.value);
     selected = Math.max(0, Math.min(selected, rows.length - 1));
     list.replaceChildren();
     rows.forEach((row, i) => {

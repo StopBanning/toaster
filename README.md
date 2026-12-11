@@ -105,7 +105,7 @@ to read, edit and send yourself. The full detail of every key and every backgrou
 | Key | Does |
 | --- | --- |
 | S | audio source: system audio, demo beat, file, input, radio |
-| V | background: scenes, worlds, the Earth, the backrooms, chrome, spaghetti, spectrogram, lanes, cuts, fire, the code rain, off |
+| V | background: scenes, worlds, the Earth, the backrooms, arcs, chrome, spaghetti, spectrogram, lanes, cuts, fire, the code rain, off |
 | A | the next one of whatever's showing: the scene, the worlds' look, the Earth's view, the handheld's screen |
 | P | code look: dominoes, the handheld rhythm game, punchcard, none |
 | R | over the picture: the orb, the glass blob, both, none |

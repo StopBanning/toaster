@@ -17,6 +17,9 @@
 <canvas id="spaghetti" aria-hidden="true"></canvas>
 <canvas id="earth" aria-hidden="true"></canvas>
 <canvas id="backrooms" aria-hidden="true"></canvas>
+<canvas id="arcs" aria-hidden="true"></canvas>
+<div id="arcsgrain" aria-hidden="true"></div>
+<div id="arcstype" aria-hidden="true"></div>
 <canvas id="spectro" aria-hidden="true"></canvas>
 <canvas id="spectrobox" aria-hidden="true"></canvas>
 <canvas id="scenery" aria-hidden="true"></canvas>
@@ -50,6 +53,12 @@
   <button id="b-layout" class="wide-only" data-act="layout" data-title="Vertical layout for TikTok/Shorts" title="Vertical layout for TikTok/Shorts (L)">9:16</button>
   <button id="b-help" class="grp" title="Keys and how it works">?</button>
 </header>
+<!-- The song switch: what you hear, the song or Toaster's version of it (the code on screen, played with Toaster's own sounds). Shown while something plays; works on a phone. -->
+<div id="hear" role="group" aria-label="What you hear" hidden>
+  <span class="hear-q">hearing</span>
+  <button type="button" data-hear="song" aria-pressed="true" title="Hear the song itself">the song</button>
+  <button type="button" data-hear="own" aria-pressed="false" title="Hear Toaster's version: the code on screen, played with Toaster's own sounds, while the song is turned down">toaster's version</button>
+</div>
 
 <main id="code">
   <div class="ln title" id="ln-title" title="Press E to name the song yourself"></div>
@@ -101,19 +110,20 @@
 <div id="menu" hidden>
   <div class="card">
     <h1>toaster <small class="ver"></small></h1>
-    <p class="sub">turns whatever's playing into live code</p>
+    <p class="sub">a music visualizer that writes what it hears as live code</p>
     <div class="opts">
       <button id="go-system">▶ system audio</button><span>everything playing on this <span class="os-win">PC</span><span class="os-mac">Mac</span> (Spotify, YouTube, anything)</span>
       <button id="go-demo">✦ demo beat</button><span>built-in test track</span>
       <button id="go-file">▤ audio file</button><span>or drop a file on the window</span>
       <button id="go-input">◉ audio input</button><span>a mic or line-in</span>
-      <form id="radio" novalidate><button id="go-radio">∿ radio</button><input id="radio-url" type="url" placeholder="paste a stream's address, then Enter" aria-label="the radio stream's address" autocomplete="off" /></form>
+      <form id="yt" novalidate hidden><button id="go-yt">▶ youtube link</button><input id="yt-url" type="text" placeholder="paste a YouTube link, then Enter" aria-label="a YouTube video's address" autocomplete="off" /></form>
+            <form id="radio" novalidate><button id="go-radio">∿ radio</button><input id="radio-url" type="url" placeholder="paste a stream's address, then Enter" aria-label="the radio stream's address" autocomplete="off" /></form>
     </div>
     <p class="tip">Nothing is recorded or uploaded.<span class="key-only"> Esc closes this.</span></p>
     <button id="menu-close" class="menu-close">✕ close</button>
   </div>
 </div>
-<input type="file" id="file" accept="audio/*" hidden />
+<input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg" hidden />
 
 <dialog id="devices">
   <h2>choose an audio input</h2>
@@ -156,6 +166,7 @@
     <tr data-act="clips"><td>J</td><td>save the first two drops of each song as clips</td></tr>
     <tr data-act="export"><td>X</td><td>export the song so far, rebuilt from its own sounds, with MIDI and Strudel notes in a subfolder, as one folder in <span class="os-win">Music\Toaster</span><span class="os-mac">Music/Toaster</span></td></tr>
     <tr data-act="strudel"><td>O</td><td>hear the song rebuilt from its own sounds (rebuilds it first if needed)</td></tr>
+    <tr><td>Ctrl+K</td><td>"hear": switch between the song and Toaster's version of it (the code, played with Toaster's own sounds). The pill under the header does the same.</td></tr>
     <tr id="help-shift-o"><td>Shift+<span data-k="strudel">O</span></td><td>open the live code in Strudel</td></tr>
     <tr class="sec"><th colspan="2">window</th></tr>
     <tr data-act="layout"><td>L</td><td>vertical layout</td></tr>

@@ -27,7 +27,36 @@ const ES = {
   'PLAY ANY SONG': 'PON UNA CANCIÓN', 'CONTINUE?': '¿SEGUIR?', 'GAME OVER': 'SE ACABÓ', READING: 'LEYENDO',
   'FINDING THE BEAT': 'BUSCANDO EL RITMO', 'NO SIGNAL': 'SIN SEÑAL', STREAK: 'RACHA',
 };
-export const LANGUAGES = { en: {}, ja: JA, es: ES };
+// FR, PT and DE are machine translations (Claude, Dec 10 2026), not checked by a native speaker: a native speaker is
+// welcome to fix any of them, in a PR to this file (issues 8, 9, 10). Drum and pad labels (KICK to BASS) stay at four cells.
+const FR = {
+  KICK: 'KICK', CLAP: 'CLAP', HATS: 'CHAR', HAT: 'CHAR', OPEN: 'OUV.', BASS: 'BASS',
+  SCORE: 'SCORE', COMBO: 'COMBO', BPM: 'BPM', 'FEVER ×2': 'FIÈVRE ×2', 'FEVER x2': 'FIÈVRE ×2', 'FEVER×2': 'FIÈVRE×2', FEVER: 'FIÈVRE',
+  PERFECT: 'PARFAIT', GREAT: 'SUPER', GOOD: 'BIEN', MISS: 'RATÉ', MINOR: 'MINEUR', MAJOR: 'MAJEUR',
+  'KEY ?': 'TON ?', 'listening…': 'écoute…', LISTENING: 'ÉCOUTE', 'TOASTER CART': 'CART. TOASTER',
+  TOASTER: 'TOASTER', 'TOASTER OS': 'TOASTER OS', 'PRESS START': 'APPUIE START', 'now playing': 'en lecture',
+  'PLAY ANY SONG': 'METS UN MORCEAU', 'CONTINUE?': 'CONTINUER ?', 'GAME OVER': 'PARTIE FINIE', READING: 'LECTURE',
+  'FINDING THE BEAT': 'ON CHERCHE LE BEAT', 'NO SIGNAL': 'PAS DE SIGNAL', STREAK: 'SÉRIE',
+};
+const PT = {
+  KICK: 'BUMB', CLAP: 'PALM', HATS: 'CHIM', HAT: 'CHIM', OPEN: 'ABER', BASS: 'BAIX',
+  SCORE: 'PONTOS', COMBO: 'COMBO', BPM: 'BPM', 'FEVER ×2': 'FEBRE ×2', 'FEVER x2': 'FEBRE ×2', 'FEVER×2': 'FEBRE×2', FEVER: 'FEBRE',
+  PERFECT: 'PERFEITO', GREAT: 'ÓTIMO', GOOD: 'BOM', MISS: 'ERROU', MINOR: 'MENOR', MAJOR: 'MAIOR',
+  'KEY ?': 'TOM ?', 'listening…': 'ouvindo…', LISTENING: 'OUVINDO', 'TOASTER CART': 'CART. TOASTER',
+  TOASTER: 'TOASTER', 'TOASTER OS': 'TOASTER OS', 'PRESS START': 'APERTE START', 'now playing': 'tocando agora',
+  'PLAY ANY SONG': 'TOQUE UMA MÚSICA', 'CONTINUE?': 'CONTINUAR?', 'GAME OVER': 'FIM DE JOGO', READING: 'LENDO',
+  'FINDING THE BEAT': 'PROCURANDO A BATIDA', 'NO SIGNAL': 'SEM SINAL', STREAK: 'SEQUÊNCIA',
+};
+const DE = {
+  KICK: 'KICK', CLAP: 'CLAP', HATS: 'HATS', HAT: 'HAT', OPEN: 'OFFN', BASS: 'BASS',
+  SCORE: 'PUNKTE', COMBO: 'COMBO', BPM: 'BPM', 'FEVER ×2': 'FIEBER ×2', 'FEVER x2': 'FIEBER ×2', 'FEVER×2': 'FIEBER×2', FEVER: 'FIEBER',
+  PERFECT: 'PERFEKT', GREAT: 'STARK', GOOD: 'GUT', MISS: 'DANEBEN', MINOR: 'MOLL', MAJOR: 'DUR',
+  'KEY ?': 'TONART ?', 'listening…': 'höre zu…', LISTENING: 'HÖRT ZU', 'TOASTER CART': 'TOASTER-MODUL',
+  TOASTER: 'TOASTER', 'TOASTER OS': 'TOASTER OS', 'PRESS START': 'START DRÜCKEN', 'now playing': 'läuft gerade',
+  'PLAY ANY SONG': 'SPIEL EIN LIED', 'CONTINUE?': 'WEITER?', 'GAME OVER': 'SPIEL VORBEI', READING: 'LESE',
+  'FINDING THE BEAT': 'SUCHE DEN BEAT', 'NO SIGNAL': 'KEIN SIGNAL', STREAK: 'SERIE',
+};
+export const LANGUAGES = { en: {}, ja: JA, es: ES, fr: FR, pt: PT, de: DE };
 let deviceLang = '';
 const matchLang = (tag) => {
   const code = String(tag || '').toLowerCase().replace(/_/g, '-');

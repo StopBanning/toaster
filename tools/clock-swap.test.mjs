@@ -131,9 +131,11 @@ test('no renderer file reads the browser\'s time or rolls Math.random() except t
 // its panels, the recorder, the library, the camera's tracking, the demo) are named, so a new file is checked by default.
 // (the export's tune is no picture either: ear.js notes the clock's offset four times a second and gives the audio thread ten
 // seconds to answer, tune.js gives Basic Pitch's worker a deadline and stems.js the voice splitter's, all in real time, when X is pressed)
+// (the song switch's player, own-play.js, schedules Toaster's version's sounds on the audio clock from a 40 ms tick, and song-switch.js lets it fade out: real time, no picture)
+// (the YouTube window's page, youtube-player.js, asks the player to say what it is doing every half second till it answers: real time, no picture)
 // (the perfect take's encoder, sound tap and render driver are the recorder's: take-encode waits for room in the encoder's queue,
 // take-replay gives the page a turn between the run-up's frames, both in real time)
-const NOT_PICTURES = new Set(['app', 'clips', 'ear', 'tune', 'tune-worker', 'stems', 'stems-worker', 'rebuild', 'rebuild-worker', 'take-encode', 'take-encoder', 'take-tap', 'take-tap-worklet', 'take-replay', 'clock', 'controls', 'demo', 'library', 'library-core', 'library-panel', 'library-source', 'stars', 'tape-export', 'tracking', 'track-worker', 'news', 'firstrun', 'bug-report', 'player', 'handlog', 'engine', 'program', 'codegen', 'presets', 'gestures', 'tape', 'tape-worker', 'audio-tags', 'embedded-cover', 'cover-palette', 'palette']);
+const NOT_PICTURES = new Set(['app', 'own-play', 'song-switch', 'youtube-player', 'clips', 'ear', 'tune', 'tune-worker', 'stems', 'stems-worker', 'rebuild', 'rebuild-worker', 'take-encode', 'take-encoder', 'take-tap', 'take-tap-worklet', 'take-replay', 'clock', 'controls', 'demo', 'library', 'library-core', 'library-panel', 'library-source', 'stars', 'tape-export', 'tracking', 'track-worker', 'news', 'firstrun', 'bug-report', 'player', 'handlog', 'engine', 'program', 'codegen', 'presets', 'gestures', 'tape', 'tape-worker', 'audio-tags', 'embedded-cover', 'cover-palette', 'palette']);
 const TIMERS = { setTimeout: /\bsetTimeout\s*\(/, setInterval: /\bsetInterval\s*\(/ };
 const TIMERS_ALLOWED = {
   'renderer/preanalyse.js': { setTimeout: 'the scheduler\'s pauses between steps and tracks, and the page\'s turn in the middle of a song (real time; nothing is drawn by it)' },
