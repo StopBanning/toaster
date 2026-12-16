@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLines, resetCodegen, strudelProgram, strudelLink, LINE_IDS } from '../renderer/codegen.js';
+import { buildLines, resetCodegen, strudelProgram, strudelLink, LINE_IDS, oBassRhythm } from '../renderer/codegen.js';
 import { createCodeHold, pauseKnown, KEEP_S, WORD_AFTER_S } from '../renderer/codehold.js';
 import { openedSaid } from '../renderer/tune.js';
 
@@ -261,7 +261,30 @@ test('the bass rhythm and the bar\'s phase are kept with the lines: O writes the
   const o = app.slice(app.indexOf('function openInStrudel() {'), app.indexOf('function cameraTrouble'));
   assert.match(o, /const held = codeHold\.holding \? codeHold\.extra : null;/);
   assert.match(o, /const phase = held \? held\.phase : /);
-  assert.match(o, /held \? held\.bass : eng\.v\?\.bass\?\.shown/);
+  assert.match(o, /held \? held\.bass : oBassRhythm\(eng\)/);
+  // and what the hold keeps is the rhythm O may write: none for a riff (the next test)
+  assert.match(app, /extra: \{ bass: oBassRhythm\(eng\)\?\.slice\(\) \?\? null, phase: /);
+});
+
+// A riff (the bass by the 16th, codegen.js riffBar) carries its own rhythm in its notes and rests, so the live line has no .struct. O wrote one onto it
+// all the same (/buggin F32, Dec 13: note("<[c2@3 ~ g1@2 ~@2]>").struct("x@4 x@4 x@4 x@4"), the riff sampled on the beats, another bass). O's bass line
+// for a riff is the one on screen; a bass that moves by the beat still gets its rhythm.
+test('O leaves a riff bass line as the screen writes it: no .struct sampling it on the beats', () => {
+  const e = engine(), _ = null;
+  const steps = [40, 40, _, 38, 38, 36, 36, 36, 35, 35, 33, 33, 31, 31, 31, 31];
+  e.slots = Array.from({ length: 4 }, () => ({ bass: 'e2', chord: null }));
+  e.bassSteps = Array.from({ length: 4 }, () => steps.slice());
+  e.v.bass.shown = Array.from({ length: 16 }, (_x, s) => s % 4 === 0 || s === 10);
+  const live = text(write(e, 5)).bassline;
+  assert.match(live, /note\("[^"]*~[^"]*"\)/, 'the riff is on screen, rests and all');
+  assert.doesNotMatch(live, /\.struct\(/);
+  const line = strudelProgram({ bassline: live }, song, 0, oBassRhythm(e)).split('\n').find((l) => l.includes('bassline:'));
+  assert.equal(line, live, 'O plays the riff the screen shows');
+  // a bass by the beat (no riff heard): O still writes the rhythm it has, as before
+  e.bassSteps = null;
+  const beat = text(write(e, 5)).bassline;
+  assert.deepEqual(oBassRhythm(e), e.v.bass.shown);
+  assert.match(strudelProgram({ bassline: beat }, song, 0, oBassRhythm(e)), /bassline: note\("[^"]*"\)\.struct\("/);
 });
 
 test('while the app records the code is not held: the hold lets go and the engine\'s own lines go through (the video has its own case)', () => {
@@ -288,7 +311,7 @@ test('the real O handler, run with the hold on: it writes the held bass rhythm a
   const texts = { bassline: 'bassline: note("<c2 d2>").s("sawtooth")', bd: 'kick: s("bd*4")' };
   const run = (codeHold, eng) => {
     let url;
-    vm.runInNewContext(handler + '\nopenInStrudel();', { eng, codeHold, lineTexts: () => texts, currentSong: () => song, strudelProgram, strudelLink, openedSaid, liveWhy: () => '', lastRebuilt: null, showNotice() {}, window: { nc: { openStrudel: (u) => { url = u; } } }, flashStatus() {} });
+    vm.runInNewContext(handler + '\nopenInStrudel();', { eng, codeHold, lineTexts: () => texts, currentSong: () => song, strudelProgram, oBassRhythm, strudelLink, openedSaid, liveWhy: () => '', lastRebuilt: null, showNotice() {}, window: { nc: { openStrudel: (u) => { url = u; } } }, flashStatus() {} });
     return Buffer.from(decodeURIComponent(url.split('#')[1]), 'base64').toString('utf8');
   };
   const gone = { bar: null, v: { bass: { shown: null } } }; // (after the engine has started over)

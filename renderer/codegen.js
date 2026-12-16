@@ -398,6 +398,10 @@ export function resetCodegen() {
 // card), which isn't anyone to be "by".
 export const realArtist = (artist) => { const a = String(artist || '').replace(/\s+/g, ' ').trim(); return a === 'File' ? '' : a; };
 
+// The bass rhythm O writes into the bass line's .struct: the shown one, or none for a riff, whose notes and rests already say it (buildLines
+// leaves .struct off a riff too; a riff sampled on the beats is another bass: /buggin F32).
+export const oBassRhythm = (eng) => (eng.slots && bassParts(eng)?.riff ? null : eng.v?.bass?.shown || null);
+
 export function strudelProgram(texts, song, phase = 0, bassRhythm = null) {
   const by = realArtist(song?.artist);
   const about = song?.title ? `"${cleanTitle(song.title)}"${by ? ' by ' + by : ''}` : 'whatever was playing';
