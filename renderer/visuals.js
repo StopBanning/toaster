@@ -224,8 +224,22 @@ export function createField(canvas) {
     f.band = new Float32Array(f.cols);
     f.heights = new Float32Array(f.cols);
     f.grid = Array.from({ length: f.rows }, () => new Array(f.cols).fill(' '));
+    rollDrops();
+  }
+  function rollDrops() {
     const dice = clock.rng('rain-start', 0);
     f.drops = Array.from({ length: f.cols }, () => ({ y: dice() * -f.rows, v: 8 + dice() * 14 }));
+  }
+  // A render starts the field over: the drops rolled from the take's seed, the mountains flat, the steps counted from its first frame.
+  // (a copy's page draws live until the replay starts, which waits for the take to be fetched: the rain had fallen for however long that
+  // took, so two renders of one take drew different rain: /buggin F2)
+  let rendering = null;
+  function startRender() {
+    const key = clock.mode === 'render' ? `${clock.t0}:${clock.seed}` : null;
+    if (key === rendering) return;
+    rendering = key;
+    if (!key) return;
+    rollDrops(); f.spec?.fill(0); f.rings = []; sim.reset();
   }
   // (sized again on a resize and once the font's in, unless it's off: then draw() sizes it when it's
   // next shown, and a background that isn't up keeps no window-sized buffers)
@@ -255,6 +269,7 @@ export function createField(canvas) {
         gpu = null; ctx = canvas.getContext('2d'); measure();
       }
       if (!canvas.width) measure();
+      startRender();
       cur = { eng, mode };
       if (!sim.advance(t)) return; // (a new picture 24 times a second: between them, the one there is)
       t = sim.at; // (drawn as it is at the step: the time of everything below)
