@@ -4,7 +4,7 @@ import { songTitle } from './rebuild.js';
 import { createAnimationDriver } from './dom-time.js';
 import { createEngine, NOTES, nowSec, ROLL_COLS } from './engine.js';
 import { createCodeHold, pauseKnown } from './codehold.js';
-import { buildLines, LINE_IDS, resetCodegen, strudelProgram, strudelLink, realArtist } from './codegen.js';
+import { buildLines, LINE_IDS, resetCodegen, strudelProgram, strudelLink, realArtist, oBassRhythm } from './codegen.js';
 import { createCodeView, nextCodeSetting } from './codeview.js';
 import { createKit } from './kit.js';
 import { createField, createTunnel, createPunchcard, createWebcam, rgbOf, bands, RAMP, GAME_SCREENS, setGameScreens, setGameCode } from './visuals.js';
@@ -1870,7 +1870,7 @@ function openInStrudel() {
   // (while the code is held after the engine has started over, the bass rhythm and the bar's phase are the ones held with it: the engine's are gone)
   const held = codeHold.holding ? codeHold.extra : null;
   const phase = held ? held.phase : ((eng.bar % 4) + 4) % 4;
-  const url = strudelLink(strudelProgram(texts, currentSong(), phase, held ? held.bass : eng.v?.bass?.shown));
+  const url = strudelLink(strudelProgram(texts, currentSong(), phase, held ? held.bass : oBassRhythm(eng)));
   openStrudelLink(url, false);
 }
 
@@ -2619,7 +2619,7 @@ function codeTick(t) {
     const written = buildLines(eng, { song: currentSong(), source: state.label || 'nothing yet', hushed: state.hushed }, t);
     let shown = { lines: written, paused: false };
     if (holdOff()) codeHold.letGo();
-    else shown = codeHold.feed(t, written, { silent: eng.silent, lastSound: eng.lastSound, locked: eng.tempo.locked, extra: { bass: eng.v?.bass?.shown ? eng.v.bass.shown.slice() : null, phase: ((eng.bar % 4) + 4) % 4 } });
+    else shown = codeHold.feed(t, written, { silent: eng.silent, lastSound: eng.lastSound, locked: eng.tempo.locked, extra: { bass: oBassRhythm(eng)?.slice() ?? null, phase: ((eng.bar % 4) + 4) % 4 } });
     // (the word "paused" only where it is known: a file paused, the player saying so; or once the hold has gone on past a gap in a song)
     const word = shown.paused && codeHold.wordShown(t, pauseKnown({ source: state.source, el: state.el, winSong: state.winSong, winPlaying: state.winPlaying, stopped: state.stopped }));
     if (word !== codePaused) { codePaused = word; document.body.classList.toggle('code-paused', codePaused); }
