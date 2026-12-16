@@ -65,6 +65,22 @@ test('a real tempo with jitter on every bar line comes out within a hundredth of
   assert.ok(Math.abs(song.bpm - 122.456) < 0.01, `fitted ${song.bpm}`);
 });
 
+// The fit took every pair of bars (n²/2 slopes, sorted) on the page's thread, at X and at the silence that resets the tape: 0.7 s after an hour of one
+// tempo, 4.1 s after two, the page frozen meanwhile (/buggin F33, Dec 13). A long stretch is fitted from bars spread evenly through it, so it costs
+// the same as about eight minutes; up to that every bar is used, as before.
+test('two hours of one tempo fit in a moment, still within a hundredth of a BPM; a short one is fitted from every bar as before', () => {
+  let seed = 11; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) - 0.5;
+  const P = 60 / 124.317, bars = Array.from({ length: 3720 }, (_, i) => ({ b: i * 4, t: 2.1 + i * 4 * P + rnd() * 0.02 }));
+  const t0 = performance.now(), fit = fitTempo(bars, 124.3);
+  const ms = performance.now() - t0;
+  assert.ok(fit && Math.abs(fit.bpm - 124.317) < 0.01, `fitted ${fit?.bpm}`);
+  assert.ok(ms < 400, `two hours took ${ms.toFixed(0)} ms on the page's thread`);
+  // up to the limit nothing changes: the same answer as every pair of bars gives
+  const short = bars.slice(0, 200);
+  const every = (() => { const sl = []; for (let i = 0; i < short.length; i++) for (let j = i + 1; j < short.length; j++) if (short[j].b - short[i].b >= 32) sl.push((short[j].t - short[i].t) / (short[j].b - short[i].b)); sl.sort((x, y) => x - y); const n = sl.length; return Math.round(60000 / (n % 2 ? sl[(n - 1) / 2] : (sl[n / 2 - 1] + sl[n / 2]) / 2)) / 1000; })();
+  assert.equal(fitTempo(short, 124.3).bpm, every);
+});
+
 test('the engine hands each bar line its own time on the beat grid, and only the export reads it', () => {
   const engine = fs.readFileSync(new URL('../renderer/engine.js', import.meta.url), 'utf8');
   assert.match(engine, /this\.tape\.pattern\(bar \* 4 \+ T\.down, parts, T\.t0 \+ \(bar \* 4 \+ T\.down - T\.n0\) \* T\.P\);/);
