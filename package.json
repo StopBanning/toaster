@@ -16,7 +16,7 @@
   },
   "devDependencies": {
     "@electron/packager": "20.3.0",
-    "electron": "44.7.0"
+    "electron": "44.12.2"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.35",
