@@ -162,12 +162,16 @@ export function createTape() {
 // don't pull; the line's height is the median of what is left. Used only with 16 bars or more, within half a percent of the
 // last reading (further is a different tempo, not a better one), and no further from the bar lines than the last reading's line.
 // bars: [{ b, t }] of one stretch. Returns { bpm (to a thousandth), P (seconds a beat), at (the line's time at beat 0) } or null.
+const FIT_BARS = 256;
 export function fitTempo(bars, bpmLast) {
   const pts = bars.filter((r) => Number.isFinite(r.t) && Number.isFinite(r.b)).sort((x, y) => x.b - y.b);
   if (pts.length < 16 || !(bpmLast > 0)) return null;
   const median = (xs) => { const v = xs.slice().sort((x, y) => x - y), n = v.length; return n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2; };
+  // (every pair is n²/2 slopes, sorted on the page's thread: 4 s after two hours of one tempo, /buggin F33. Past FIT_BARS the slopes come from bars
+  // spread evenly through the stretch, its first and last among them, which costs what about eight minutes does; the line's height still reads every bar)
+  const some = pts.length <= FIT_BARS ? pts : Array.from({ length: FIT_BARS }, (_, k) => pts[Math.round(k * (pts.length - 1) / (FIT_BARS - 1))]);
   const slopes = [];
-  for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) if (pts[j].b - pts[i].b >= 32) slopes.push((pts[j].t - pts[i].t) / (pts[j].b - pts[i].b));
+  for (let i = 0; i < some.length; i++) for (let j = i + 1; j < some.length; j++) if (some[j].b - some[i].b >= 32) slopes.push((some[j].t - some[i].t) / (some[j].b - some[i].b));
   if (slopes.length < 8) return null;
   const bpm = Math.round(60000 / median(slopes)) / 1000;
   if (!(bpm > 0) || Math.abs(bpm / bpmLast - 1) > 0.005) return null;
