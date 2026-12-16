@@ -221,8 +221,8 @@ by Google's MediaPipe, both running on your machine. Nothing is uploaded. For a 
 ten minutes of what it heard in memory only, never in a file, and it is gone when you quit; when you press X, Spotify's
 open-source Basic Pitch model listens to that stretch and Meta's open-source Demucs model takes it apart, both on your
 machine. While Toaster is open it serves the rebuilt songs' sounds to strudel.cc from your own computer (`localhost`,
-port 47283: only the `.wav` files and the `strudel.json` list at the top of a song's folder, and nothing outside your
-computer can reach it). It goes online only for these:
+port 47283: only the `.wav` files of a song's folder and its `voice` folder, and the `strudel.json` list, only to
+strudel.cc's pages, and nothing outside your computer can reach it). It goes online only for these:
 
 - **Updates and stars:** GitHub, when it starts, to see whether there's a newer Toaster (turn that off in the help,
   under Updates), and for the project's star count on the header's star button (asked at most every ten minutes).
