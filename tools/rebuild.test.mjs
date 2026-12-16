@@ -173,6 +173,24 @@ test('the app\'s tempo read double is set aside for the drums\' own', () => {
   assert.equal(r2.grid.bpm, BPM, 'a tempo that agrees is kept as given');
 });
 
+// A song really at 160 to 200 (drum & bass, 172) is read at half by the drums' own grid, which looks no higher than 160, and the swap above
+// took it: every other 16th fell between the half grid's and was lost, the hats on them gone from the code and rebuilt.wav (/buggin F34, Dec 16:
+// a 172 loop of 16 bars came out as 128 steps where 256 were played). The half grid is taken only when it loses (almost) no hit.
+test('a song really at 172 keeps the app\'s tempo: the half grid would lose the 16ths between its own', () => {
+  const dnb = 172, step = 60 / dnb / 4, bars = 16, d = new Float32Array(Math.round((O + bars * 16 * step + 1) * SR)), quiet = new Float32Array(d.length);
+  for (let b = 0; b < bars; b++) for (let s = 0; s < 16; s++) {
+    const t = O + (b * 16 + s) * step;
+    put(d, hat(), t, 0.6);
+    if (s === 0 || s === 6) put(d, kick(), t);
+    if (s === 4 || s === 12) put(d, snare(), t);
+  }
+  assert.ok(Math.abs(findGrid(d, SR).bpm - dnb / 2) < 0.3, 'the drums alone read it at half (the search stops at 160)');
+  const r = rebuild({ drums: d, bass: quiet, other: quiet, vocals: quiet }, SR, { bpm: dnb, origin: O, from: O });
+  assert.equal(r.grid.bpm, dnb, 'the app\'s 172 is kept');
+  const odd = r.events.filter((e) => e.part === 'drums' && e.step % 2 === 1).length;
+  assert.ok(odd >= bars * 8 * 0.6, `the hats on the odd 16ths are there: ${odd}`);
+});
+
 // a whole made-up song at 120 BPM: the drum machine, a bass line on the kicks, a singer's phrases and a pair of chords, all loud and landing together
 function wholeSong() {
   const d = drumMachine(), n = d.length, H = 8 * STEP, bass = new Float32Array(n), vocals = new Float32Array(n), other = new Float32Array(n);

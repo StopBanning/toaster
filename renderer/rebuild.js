@@ -463,13 +463,23 @@ export function readKeys(other, sr, grid, { alike = ALIKE } = {}) {
   return { slices: at, sounds, half: H };
 }
 
+// The share of the drum hits (picked as readDrums picks them) that fall between a grid's 16ths: the ones that grid would lose.
+function between(drums, sr, g) {
+  const tf = (i) => (i * g.sp.hop + g.sp.n / 2) / sr;
+  const hits = peaks(flux(g.sp, 30, 16000), g.sp.fps, 0.12, { gap: 0.05, k: 1.25 }).map(tf);
+  if (!hits.length) return 0;
+  return hits.filter((t) => { const p = ((((t - g.origin) / g.step) % 1) + 1) % 1; return p > 0.3 && p < 0.7; }).length / hits.length;
+}
+
 // ---------------------------------------------------------------- all of it, then the events, the audio and the program
 // parts: { drums, bass, other, vocals } (Float32Array, mono, sr). bars: [first, count] of the program, from the stretch's own grid.
 export function rebuild(parts, sr, { bpm = null, origin = null, from = 0, bars = null } = {}) {
   let grid = findGrid(parts.drums, sr, { bpm, origin });
   if (bpm) {   // the app's tempo read double or half (it happens: 171.1 for an 85.6 song, Nov 13): the drums' own grid instead
+    // (but the drums' own grid looks no higher than 160, so a song really at 160 to 200, drum & bass at 172, comes out at half: its 16ths
+    // fell between the half grid's and every other one was lost, /buggin F34. The half grid is taken only when it loses (almost) no hit.)
     const own = findGrid(parts.drums, sr), q = bpm / own.bpm;
-    if (Math.abs(q - 2) < 0.03 || Math.abs(q - 0.5) < 0.008) grid = own;
+    if (Math.abs(q - 2) < 0.03 ? between(parts.drums, sr, own) < 0.05 : Math.abs(q - 0.5) < 0.008) grid = own;
   }
   const total = Math.floor((Math.min(...Object.values(parts).map((p) => p.length)) / sr - grid.origin) / grid.bar);
   const first = Math.max(0, Math.floor((from - grid.origin) / grid.bar)), count = Math.max(1, Math.min(bars ?? total, total - first));
