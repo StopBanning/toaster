@@ -8,6 +8,8 @@
 
 const { execFile } = require('node:child_process');
 const path = require('node:path');
+let mprisKept = null;
+const linuxMpris = () => (mprisKept ||= require('./linux/mpris.cjs'));
 
 const ACTIONS = ['playpause', 'next', 'previous'];
 const MAC_PLAYERS = { music: 'Music', spotify: 'Spotify' };
@@ -103,25 +105,40 @@ function dryRunner() {
   const sent = [];
   const run = async (file, args) => {
     sent.push([file, ...args]);
-    return args.some((a) => a.includes('player position')) ? '61000|215000|playing' : '';
+    if (args.some((a) => a.includes('player position'))) return '61000|215000|playing';
+    if (file === 'gdbus' && args.includes('org.freedesktop.DBus.Properties.GetAll')) {
+      return "({'PlaybackStatus': <'Playing'>, 'Position': <int64 61000000>, 'Metadata': <{'mpris:length': <uint64 215000000>}>},)";
+    }
+    return '';
   };
   // (an address for the system's link opener is kept the same way, as ['open', address])
   const open = async (uri) => { sent.push(['open', uri]); };
   return { run, sent, open };
 }
 
-// who: 'music' or 'spotify' on a Mac, 'keys' (the media keys, whichever player Windows has) on Windows. Both calls answer
+// who: 'music' or 'spotify' on a Mac, 'keys' (the media keys, whichever player Windows has) on Windows,
+// 'mpris' (the active D-Bus MPRIS2 player) on Linux. Both calls answer
 // with an object, never an error: { ok: true } or { ok: false, why }, why being 'denied' (macOS wasn't allowed to let
 // Toaster ask: System Settings, Privacy & Security, Automation), 'off' (not running, or no song), 'unsupported' or 'failed'.
 // (open: how an address goes to the system's own link opener, off a Mac: Electron's shell.openExternal in the app)
-function createPlayerControl({ platform = process.platform, run = realRun, open = null } = {}) {
+function createPlayerControl({ platform = process.platform, run = realRun, open = null, mprisTarget = null } = {}) {
   const asking = new Map(); // a position question still out, per player: the next one joins it instead of piling up
+  const mprisBus = () => {
+    const bus = typeof mprisTarget === 'function' ? mprisTarget() : mprisTarget;
+    return linuxMpris().isMprisBus(bus) ? bus : null;
+  };
 
   async function command(who, action) {
     let sent = null;
     if (ACTIONS.includes(action)) {
       if (platform === 'darwin' && isMacPlayer(who)) sent = [OSASCRIPT, ['-e', macCommand(who, action)]];
       else if (platform === 'win32' && who === 'keys') sent = ['powershell.exe', windowsArgs(action)];
+      else if (platform === 'linux' && who === 'mpris') {
+        const bus = mprisBus();
+        if (!bus) return { ok: false, why: 'off' };
+        const m = linuxMpris();
+        sent = [m.GDBUS, m.commandArgs(bus, action)];
+      }
     }
     if (!sent) return { ok: false, why: 'unsupported' };
     try {
@@ -134,6 +151,13 @@ function createPlayerControl({ platform = process.platform, run = realRun, open 
 
   async function ask(who) {
     try {
+      if (platform === 'linux') {
+        const bus = mprisBus();
+        if (!bus) return { ok: false, why: 'off' };
+        const m = linuxMpris();
+        const reading = m.parseMprisPosition(await run(m.GDBUS, m.getAllPlayerArgs(bus)));
+        return reading ? { ok: true, ...reading } : { ok: false, why: 'off' };
+      }
       const reading = parsePosition(await run(OSASCRIPT, ['-e', macPosition(who)]));
       return reading ? { ok: true, ...reading } : { ok: false, why: 'off' };
     } catch (err) {
@@ -141,7 +165,8 @@ function createPlayerControl({ platform = process.platform, run = realRun, open 
     }
   }
   function position(who) {
-    if (platform !== 'darwin' || !isMacPlayer(who)) return Promise.resolve({ ok: false, why: 'unsupported' });
+    const ok = (platform === 'darwin' && isMacPlayer(who)) || (platform === 'linux' && who === 'mpris');
+    if (!ok) return Promise.resolve({ ok: false, why: 'unsupported' });
     if (!asking.has(who)) asking.set(who, ask(who).finally(() => asking.delete(who)));
     return asking.get(who);
   }
@@ -171,4 +196,8 @@ function createPlayerControl({ platform = process.platform, run = realRun, open 
   return { command, position, playLink, nowPlaying };
 }
 
-module.exports = { ACTIONS, MAC_PLAYERS, MEDIA_KEYS, LINK_URI, macCommand, macPosition, macPlayLink, parsePosition, macNowPlaying, parseNowPlaying, windowsArgs, realRun, dryRunner, createPlayerControl };
+const linuxCommandArgs = (...a) => linuxMpris().commandArgs(...a);
+const linuxPositionArgs = (...a) => linuxMpris().getAllPlayerArgs(...a);
+const parseMprisPosition = (...a) => linuxMpris().parseMprisPosition(...a);
+
+module.exports = { ACTIONS, MAC_PLAYERS, MEDIA_KEYS, LINK_URI, macCommand, macPosition, macPlayLink, parsePosition, macNowPlaying, parseNowPlaying, windowsArgs, linuxCommandArgs, linuxPositionArgs, parseMprisPosition, realRun, dryRunner, createPlayerControl };

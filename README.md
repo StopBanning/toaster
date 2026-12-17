@@ -254,12 +254,14 @@ With Node.js (it's built with Node 24):
 npm install
 npm start          # run it
 npm run dev        # run it with a debugging port (9333) for tools/cdp.mjs and tools/checks.js
-npm run package    # build for the OS you're on: dist/Toaster-win32-x64, or dist/Toaster-darwin-universal
+npm run package    # build for the OS you're on: dist/Toaster-win32-x64, dist/Toaster-darwin-universal, or dist/Toaster-linux-x64
 ```
 
 On a Mac, `npm start` compiles the Swift helpers (now playing, and faces) the first time, with Xcode's command line
-tools. `npm run package:win` and `npm run package:mac` build the other OS's app; the Mac app has to be built on a Mac.
-Each release's Mac app is built on GitHub's Macs (.github/workflows/mac.yml), signed ad hoc.
+tools. On Linux, system audio loopback uses PipeWire/PulseAudio, now playing and player-bar transport use D-Bus MPRIS2
+(`gdbus`), and face tracking uses the bundled MediaPipe model. `npm run package:win`, `npm run package:mac`, and
+`npm run package:linux` build for each OS; the Mac app has to be built on a Mac. Each release's Mac app is built on
+GitHub's Macs (.github/workflows/mac.yml), signed ad hoc.
 
 How it works inside, and the test songs it's checked against: [docs/how-it-works.md](docs/how-it-works.md).
 

@@ -67,10 +67,15 @@ test('which buttons each source shows, and whether it has a progress bar that se
     [sys({ platform: 'win32', session: false }), NONE],
     [sys({ platform: 'win32', bridge: false }), NONE],
     [sys({ platform: 'win32', denied: true }), NONE],
+    // the system on Linux: MPRIS2 when a song is reported, with live progress
+    [sys({ platform: 'linux', app: 'Spotify' }), { buttons: ALL, player: 'mpris', progress: 'player', seek: false }],
+    [sys({ platform: 'linux', app: 'Mozilla firefox-esr' }), { buttons: ALL, player: 'mpris', progress: 'player', seek: false }],
+    [sys({ platform: 'linux', session: false }), NONE],
+    [sys({ platform: 'linux', bridge: false }), NONE],
+    [sys({ platform: 'linux', denied: true }), NONE],
     // the web, and anything else: no way to reach a player
     [sys({ platform: 'web', app: 'Music', bridge: false }), NONE],
     [sys({ platform: 'web', app: 'Music' }), NONE],
-    [sys({ platform: 'linux', app: 'Spotify' }), NONE],
   ];
   for (const [input, want] of rows) assert.deepEqual(controlsFor(input), want, JSON.stringify(input));
 });

@@ -1,4 +1,4 @@
-// Packages Toaster for the OS you're on, or the one named: win32, darwin.
+// Packages Toaster for the OS you're on, or the one named: win32, darwin, linux.
 // The Mac build compiles the Swift helpers first (Intel and Apple silicon).
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -16,8 +16,8 @@ function run(cmd, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-if (platform !== 'darwin' && platform !== 'win32') {
-  console.error(`package: ${platform} is not a Toaster target (win32 or darwin)`);
+if (platform !== 'darwin' && platform !== 'win32' && platform !== 'linux') {
+  console.error(`package: ${platform} is not a Toaster target (win32, darwin, or linux)`);
   process.exit(1);
 }
 
@@ -70,8 +70,10 @@ const ignore = [
   '--ignore=^/prototype',
   '--ignore=^/docs',
   '--ignore=^/_checks',
-  // (a Windows package never needs the Mac helpers, built or not)
-  ...(platform === 'win32' ? ['--ignore=^/helpers/mac'] : []),
+  // (only ship the target platform's helpers)
+  ...(platform !== 'darwin' ? ['--ignore=^/helpers/mac'] : []),
+  ...(platform !== 'linux' ? ['--ignore=^/helpers/linux'] : []),
+  ...(platform !== 'win32' ? ['--ignore=^/helpers/.*\\.ps1$'] : []),
   ...untrackedIgnores,
   '--ignore=^/[^/]+\\.html$',
   '--ignore=^/[^/]+\\.md$',
@@ -106,12 +108,15 @@ const args = [
 
 if (platform === 'darwin') {
   args.push('--icon=build/icon.icns', '--extend-info=build/Info.plist', '--app-category=public.app-category.music');
-} else {
+} else if (platform === 'win32') {
   args.push('--icon=build/icon.ico');
+} else {
+  args.push('--icon=build/icon.png');
 }
 
 // Build separate Electron runtimes for smaller automatic updates; keep universal for manual downloads.
-for (const arch of platform === 'darwin' ? ['arm64', 'x64', 'universal'] : ['x64']) {
+const linuxArch = process.argv[3] || (process.platform === 'linux' ? process.arch : 'x64');
+for (const arch of platform === 'darwin' ? ['arm64', 'x64', 'universal'] : platform === 'linux' ? [linuxArch] : ['x64']) {
   run(process.execPath, [packager, ...args, `--arch=${arch}`]);
 }
 
