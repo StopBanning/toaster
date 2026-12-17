@@ -445,6 +445,7 @@ function freshStart(top = false) {
 // auto gain) is on by default. On music it costs CPU and hurts: noise suppression squashes hats
 // and claps, auto gain flattens the dynamics.
 const onMac = () => document.documentElement.classList.contains('darwin');
+const onLinux = () => document.documentElement.classList.contains('linux');
 const RAW_AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 // An iPhone or iPad, in any browser (they all run on WebKit). An iPad's browser reports itself as a Mac
 // by default, but a Mac has no touch screen.
@@ -467,11 +468,11 @@ const audioSession = (type) => { try { if (navigator.audioSession && navigator.a
 async function useSystem() {
   const ticket = ++picking;
   await ac.resume();
-  const stream = await navigator.mediaDevices.getDisplayMedia({ audio: RAW_AUDIO, video: !onMac() });
+  const stream = await navigator.mediaDevices.getDisplayMedia({ audio: RAW_AUDIO, video: !onMac() && !onLinux() });
   const track = stream.getAudioTracks()[0];
   if (!track || outdated(ticket)) {
     stream.getTracks().forEach((t) => t.stop());
-    if (!track && !outdated(ticket)) throw new Error(onMac() ? 'macOS did not hand over any audio.' : 'Windows did not hand over any audio.');
+    if (!track && !outdated(ticket)) throw new Error(onMac() ? 'macOS did not hand over any audio.' : onLinux() ? 'Linux did not hand over any audio.' : 'Windows did not hand over any audio.');
     return;
   }
   await track.applyConstraints(RAW_AUDIO).catch(() => {}); // in case the first request was ignored
@@ -490,7 +491,7 @@ async function useYoutube(text) {
   const link = parseYoutubeLink(text);
   if (!link) throw new Error(NOT_A_LINK);
   if (link.error) throw new Error(link.error);
-  if (!window.nc?.youtubeOpen) throw new Error('A YouTube link plays in the Toaster app for Windows or Mac. In a browser, play the video in another tab and share that tab with its sound.');
+  if (!window.nc?.youtubeOpen) throw new Error('A YouTube link plays in the Toaster app for Windows, Mac or Linux. In a browser, play the video in another tab and share that tab with its sound.');
   const ticket = ++picking;
   audioSession('playback');
   await ac.resume();
@@ -776,7 +777,7 @@ async function useRadio(address) {
   try { url = new URL(address.trim()); } catch { /* not an address */ }
   if (!['http:', 'https:'].includes(url?.protocol)) throw new Error("That isn't a stream's address: paste one that starts with http:// or https://.");
   const label = url.host + url.pathname.replace(/\/$/, '');
-  const browser = desktopApp() ? '' : ` In a browser, a stream only plays if its server lets other sites play it, and an https page can't play an http stream: the Toaster app for Windows or Mac has neither limit (${$('b-star').href}).`;
+  const browser = desktopApp() ? '' : ` In a browser, a stream only plays if its server lets other sites play it, and an https page can't play an http stream: the Toaster app for Windows, Mac or Linux has neither limit (${$('b-star').href}).`;
   await playElement('radio', label, (a) => { a.crossOrigin = 'anonymous'; a.src = url.href; }).catch(() => {
     throw new Error(`Could not play ${label}. The station may be off the air, or this isn't the stream itself (MP3 or AAC) but the station's page or a .pls or .m3u playlist (open one of those in a text editor: the stream's address is in it).${browser}`);
   });
@@ -1930,7 +1931,9 @@ function cameraTrouble(err) {
   if (name === 'NotAllowedError' || name === 'SecurityError') {
     return onMac()
       ? `The camera is blocked. In System Settings, Privacy & Security, Camera, allow Toaster (Electron, if this copy is running from source), then press ${K('cam')} again.`
-      : `The camera is blocked. In Windows Settings, Privacy, Camera, let desktop apps use the camera, then press ${K('cam')} again.`;
+      : onLinux()
+        ? `The camera is blocked. Allow Toaster to access your webcam in your desktop permissions, then press ${K('cam')} again.`
+        : `The camera is blocked. In Windows Settings, Privacy, Camera, let desktop apps use the camera, then press ${K('cam')} again.`;
   }
   if (name === 'NotReadableError' || name === 'AbortError') return `The camera is busy: another app (Zoom, Teams, OBS...) is probably using it. Close that and press ${K('cam')} again.`;
   return 'Camera: ' + (err?.message || err);
@@ -2781,7 +2784,7 @@ function drawFrame(t) {
     // (the face is looked for while the finger frame is open too: a wink changes its filter; and for
     // the portals' skull)
     const windows = CAM_FX[state.camFx] === 'windows';
-    tracker.update(cam.video, state.eyes || windows || takeover.active || lens.showing || portal.wantsFace, ['cut-out', 'dots', 'voxels'].includes(CAM_FX[state.camFx]) || portal.wantsCut);
+    tracker.update(cam.video, state.eyes || windows || takeover.active || lens.showing || portal.wantsFace || (onLinux() && card.shown), ['cut-out', 'dots', 'voxels'].includes(CAM_FX[state.camFx]) || portal.wantsCut);
     // tracking that couldn't start is said (once, and again if it gives up), so the hand effects
     // not working isn't a mystery
     const optionalTrouble = Object.entries(tracker.featureErrors).filter(([, err]) => err);
@@ -3284,6 +3287,7 @@ function osName() {
   if (/Windows/.test(ua)) return 'Windows';
   if (/Android/.test(ua)) return 'Android';
   if (/iPad|iPhone/.test(ua)) return 'iOS'; // (before Mac: an iPhone says "like Mac OS X")
+  if (/Linux/.test(ua)) return 'Linux';
   return /Mac/.test(ua) ? 'macOS' : 'other';
 }
 function browserName() {
@@ -3705,7 +3709,7 @@ if (!window.nc?.saveSong) {
   const x = document.querySelector('#help tr[data-act="export"]');   // (exporting works in the app, not in a browser)
   if (x) x.lastElementChild.textContent = 'export the song (in the app)';
 }
-$('b-rec').dataset.title = `Record a video of the window, with the sound, into ${onMac() ? 'Movies/Toaster' : 'Videos\\Toaster'}`;
+$('b-rec').dataset.title = `Record a video of the window, with the sound, into ${onMac() ? 'Movies/Toaster' : onLinux() ? 'Videos/Toaster' : 'Videos\\Toaster'}`;
 applyKeys();
 applyTheme();
 setVisual(state.visual);

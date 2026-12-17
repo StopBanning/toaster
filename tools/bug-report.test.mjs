@@ -5,8 +5,8 @@ import { scrubPaths, errorSummary, buildBugBody, issueLink, ISSUE_LIMIT } from '
 
 const { isAllowedIssueUrl } = createRequire(import.meta.url)('../helpers/issue-url.cjs');
 
-test('Windows and macOS user prefixes scrub to the home marker', () => {
-  assert.equal(scrubPaths('C:\\Users\\Colin\\file /Users/alex/file'), '~\\file ~/file');
+test('Windows, macOS and Linux user prefixes scrub to the home marker', () => {
+  assert.equal(scrubPaths('C:\\Users\\Colin\\file /Users/alex/file /home/eric/file'), '~\\file ~/file ~/file');
 });
 
 test('the details never collect a song, a file, a stream or an error message', () => {

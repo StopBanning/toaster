@@ -12,7 +12,8 @@
     "dev": "electron . --remote-debugging-port=9333",
     "package": "node tools/package.mjs",
     "package:mac": "node tools/package.mjs darwin",
-    "package:win": "node tools/package.mjs win32"
+    "package:win": "node tools/package.mjs win32",
+    "package:linux": "node tools/package.mjs linux"
   },
   "devDependencies": {
     "@electron/packager": "20.3.0",
