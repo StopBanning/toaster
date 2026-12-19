@@ -285,4 +285,7 @@ Toaster is MIT licensed ([LICENSE](LICENSE)). It uses Google's MediaPipe (Apache
 code it writes is [Strudel](https://strudel.cc). Toaster is an independent project, not made by or affiliated with the
 Strudel project.
 
+Also from me: [Wilco](https://github.com/StopBanning/wilco), hands-free voice control for the Mac, and
+[Larynx](https://github.com/StopBanning/larynx), offline dictation for the Mac. Both free and MIT.
+
 If Toaster made you smile, a star helps more people find it.
