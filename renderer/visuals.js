@@ -859,16 +859,17 @@ export function createWebcam(canvas) {
   // whites showing). Used when they aren't (squinting, blinking, a hand in the way): the box still
   // follows the head, and the eyes don't move within it.
   const SURE = 200;
-  let rel = null;
+  let rel = null, faceUnsupported = false;
   function track(w, h) {
     // (the camera is a sensor on its own clock: how long since the last look for a face, and how long since one was
     // seen, are real time, whatever the clock says; the camera is left out of the clock's pictures)
     const now = performance.now();
-    if (asking || now - lastAsk < 200 || !window.nc?.findFaces) return;
+    if (asking || faceUnsupported || now - lastAsk < 200 || !window.nc?.findFaces) return;
     asking = true;
     lastAsk = now;
-    window.nc.findFaces(w, h, grey.slice()).then(({ faces }) => {
+    window.nc.findFaces(w, h, grey.slice()).then(({ faces, unsupported }) => {
       asking = false;
+      if (unsupported) { faceUnsupported = true; return; }
       const f = faces?.[0];
       if (!f || !stream) return;
       const box = { x: f[0] / w, y: f[1] / h, w: f[2] / w, h: f[3] / h };

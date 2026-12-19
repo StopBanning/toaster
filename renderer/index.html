@@ -137,10 +137,10 @@
   <h2 class="t-how">how it works <small class="ver"></small></h2>
   <p class="t-how">Toaster listens to whatever your <span class="os-win">PC</span><span class="os-mac">Mac</span> plays and writes it out as Strudel code, live: the drums on a 16-step grid, the tempo, bass, chords, key and lead line. A new song starts a fresh page. It's a reconstruction for show, not an exact transcription; steady beats work best.</p>
   <p class="t-how">When the kick comes back after a break, the backgrounds answer the drop, and the drop effect, if you've picked one with <kbd data-k="dropfx">B</kbd>, takes over the screen. The camera features run on this <span class="os-win">PC</span><span class="os-mac">Mac</span>; nothing is uploaded. Your picks are remembered, except the camera, which always starts off.</p>
-  <label class="calm"><input type="checkbox" id="calm" /><span><b>Fewer flashes</b>: no full-screen flashes, hard cuts or colour flashes. On from the start if <span class="os-win">Windows' "Show animations" is off</span><span class="os-mac">the Mac's Reduce motion setting is on</span>.</span></label>
+  <label class="calm"><input type="checkbox" id="calm" /><span><b>Fewer flashes</b>: no full-screen flashes, hard cuts or colour flashes. On from the start if <span class="os-win os-win-only">Windows' "Show animations" is off</span><span class="os-mac">the Mac's Reduce motion setting is on</span><span class="os-linux">your desktop's Reduce motion setting is on</span>.</span></label>
   <label class="calm"><input type="checkbox" id="updates" /><span><b>Updates</b>: when it starts, Toaster asks GitHub whether there's a newer version, and offers it if there is. Nothing else is sent.</span></label>
   <label class="calm"><input type="checkbox" id="mirror" /><span><b>Mirror the camera</b>: on, as a mirror shows you; off, as the camera sees it, for pointing it at your gear.</span></label>
-  <label class="calm"><input type="checkbox" id="playerbar" /><span><b>Player bar</b>: a slim bar along the bottom with the song, a progress bar and play, pause and skip where the source has them (a file, the radio and the demo; Music and Spotify on a Mac; the media keys on Windows), and the tempo, key and bar. <kbd data-k="hide">H</kbd> hides it with the footer; with the code hidden (<kbd data-k="code">Z</kbd>) it shows at the bottom edge.</span></label>
+  <label class="calm"><input type="checkbox" id="playerbar" /><span><b>Player bar</b>: a slim bar along the bottom with the song, a progress bar and play, pause and skip where the source has them (a file, the radio and the demo; Music and Spotify on a Mac; the media keys on Windows; MPRIS media players on Linux), and the tempo, key and bar. <kbd data-k="hide">H</kbd> hides it with the footer; with the code hidden (<kbd data-k="code">Z</kbd>) it shows at the bottom edge.</span></label>
   <label class="calm"><input type="checkbox" id="playerrec" /><span><b>Player bar in recordings</b>: off, a recording leaves the bar out, as it does the header and footer; on, it's in the video.</span></label>
   <p class="rounds-note">Keys that go round a list (<kbd data-k="visual">V</kbd>, <kbd data-k="strength">A</kbd>, <kbd data-k="blocks">P</kbd>, <kbd data-k="orb">R</kbd>, <kbd data-k="theme">T</kbd>, <kbd data-k="dropfx">B</kbd>, <kbd data-k="cam">C</kbd>, <kbd data-k="camfx">K</kbd>, <kbd data-k="card">N</kbd>, <kbd data-k="look">U</kbd> and <kbd data-k="code">Z</kbd>) show the whole list for a moment, the one picked lit: the key again goes on, Shift with it goes back, ← and → step either way while the list shows, and a click picks.</p>
   <table>
@@ -162,9 +162,9 @@
     <tr data-act="drop"><td>D</td><td>the drop, now: the drop effect, and the backgrounds' drop moments (the scenery's toast pops, the koi gather, the sharks charge, the fireworks go up, the fire flares)</td></tr>
     <tr data-act="dropfx"><td>B</td><td>drop effect: XP takeover, the y2k bug (the clock rolls over to 1900, the code crashes window by window, and the screen's glass shatters), blue screen, not responding, off (off until you pick one)</td></tr>
     <tr class="sec"><th colspan="2">save &amp; share</th></tr>
-    <tr data-act="rec"><td>M</td><td>record the window with sound, into <span class="os-win">Videos\Toaster</span><span class="os-mac">Movies/Toaster</span> (for TikTok or Shorts, <kbd data-k="layout">L</kbd> first)</td></tr>
+    <tr data-act="rec"><td>M</td><td>record the window with sound, into <span class="os-win os-win-only">Videos\Toaster</span><span class="os-mac">Movies/Toaster</span><span class="os-linux">Videos/Toaster</span> (for TikTok or Shorts, <kbd data-k="layout">L</kbd> first)</td></tr>
     <tr data-act="clips"><td>J</td><td>save the first two drops of each song as clips</td></tr>
-    <tr data-act="export"><td>X</td><td>export the song so far, rebuilt from its own sounds, with MIDI and Strudel notes in a subfolder, as one folder in <span class="os-win">Music\Toaster</span><span class="os-mac">Music/Toaster</span></td></tr>
+    <tr data-act="export"><td>X</td><td>export the song so far, rebuilt from its own sounds, with MIDI and Strudel notes in a subfolder, as one folder in <span class="os-win os-win-only">Music\Toaster</span><span class="os-mac">Music/Toaster</span><span class="os-linux">Music/Toaster</span></td></tr>
     <tr data-act="strudel"><td>O</td><td>hear the song rebuilt from its own sounds (rebuilds it first if needed)</td></tr>
     <tr><td>Ctrl+K</td><td>"hear": switch between the song and Toaster's version of it (the code, played with Toaster's own sounds). The pill under the header does the same.</td></tr>
     <tr id="help-shift-o"><td>Shift+<span data-k="strudel">O</span></td><td>open the live code in Strudel</td></tr>
@@ -190,7 +190,7 @@
   <form method="dialog" id="rename-form">
     <input id="rename-artist" placeholder="artist" autocomplete="off" />
     <input id="rename-title" placeholder="title" autocomplete="off" />
-    <p class="tip">Leave both empty to go back to what <span class="os-win">Windows</span><span class="os-mac">the Mac</span> reports.</p>
+    <p class="tip">Leave both empty to go back to what <span class="os-win os-win-only">Windows</span><span class="os-mac">the Mac</span><span class="os-linux">your media player</span> reports.</p>
     <button value="ok">ok</button>
   </form>
 </dialog>

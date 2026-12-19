@@ -22,7 +22,7 @@ export function macPlayerOf(app) {
   const name = String(app || '').trim().toLowerCase();
   return name === 'music' ? 'music' : name === 'spotify' ? 'spotify' : null;
 }
-export const PLAYER_NAMES = { music: 'Music', spotify: 'Spotify', keys: 'the media keys' };
+export const PLAYER_NAMES = { music: 'Music', spotify: 'Spotify', keys: 'the media keys', mpris: 'the media player' };
 
 // What the bar shows for a source, and never a control that does nothing: its buttons in order ('prev', 'play', 'next'),
 // who the system's buttons talk to ('music' or 'spotify' on a Mac, 'keys' on Windows), what the progress bar is ('file':
@@ -43,6 +43,7 @@ export function controlsFor({ source, stopped = null, platform = 'web', app = ''
     const player = macPlayerOf(app);
     return player ? { buttons: all, player, progress: 'player', seek: false } : none;
   }
+  if (platform === 'linux') return session ? { buttons: all, player: 'mpris', progress: 'player', seek: false } : none;
   return platform === 'win32' && session ? { buttons: all, player: 'keys', progress: null, seek: false } : none;
 }
 
@@ -256,12 +257,12 @@ export function createPlayerBar({ document: doc, root, nc = null, platform = 'we
     if (mini && s.active && typeof nc?.spotifyPlayback === 'function' && !spotifyAsking && s.t - spotifyAsked >= 3) askSpotify(s.t);
     if (mini && s.active && typeof nc?.spotifyQueue === 'function' && !spotifyQAsking && s.t - spotifyQAsked >= SPOTIFY_QUEUE_EVERY) askQueue(s.t);
     const freshSpotify = mini && spotify && s.t - spotify.at < 7 && sameSong(spotify.track, s.song);
-    const who = platform === 'darwin' ? macPlayerOf(s.app) : platform === 'win32' && s.session ? 'keys' : null;
+    const who = platform === 'darwin' ? macPlayerOf(s.app) : platform === 'win32' && s.session ? 'keys' : platform === 'linux' && s.session ? 'mpris' : null;
     ctl = controlsFor({ source: s.source, stopped: s.stopped, platform, app: s.app, session: !!s.session, bridge, denied: !!who && refused.has(who), queue: typeof act.next === 'function' });
     // Music's or Spotify's own answer: asked every couple of seconds while the bar is up (it counts on by itself in between),
     // and at once for a new song. One macOS won't let Toaster ask is asked once a minute, in case that's been changed.
     if (freshSpotify) ctl = { buttons: [ ...(spotify.allowed.previous ? ['prev'] : []), ...((spotify.playing ? spotify.allowed.pause : spotify.allowed.resume) ? ['play'] : []), ...(spotify.allowed.next ? ['next'] : []) ], player: 'spotify-api', progress: 'spotify', seek: false };
-    const asked = !freshSpotify && (who === 'music' || who === 'spotify') ? s.source === 'system' && bridge : false;
+    const asked = !freshSpotify && (who === 'music' || who === 'spotify' || who === 'mpris') ? s.source === 'system' && bridge : false;
     const key = asked ? `${who}|${s.song?.title}|${s.song?.artist}` : '';
     if (key !== polledKey) { polledKey = key; polled = null; askedAt = -Infinity; }
     if (asked && s.active && !asking && s.t - askedAt >= (refused.has(who) ? POLL_REFUSED : POLL_EVERY)) ask(who, s.t);
@@ -402,8 +403,10 @@ export function createPlayerBar({ document: doc, root, nc = null, platform = 'we
   function ask(who, t) {
     asking = true;
     askedAt = t;
+    const keyAt = polledKey;
     Promise.resolve(nc.playerPosition?.(who)).then((r) => {
-      if (macPlayerOf(last?.app) !== who) return; // (another player by the time it answered)
+      const nowWho = platform === 'darwin' ? macPlayerOf(last?.app) : platform === 'linux' && last?.session ? 'mpris' : null;
+      if (nowWho !== who || keyAt !== polledKey) return; // (another player or song by the time it answered)
       if (r?.ok) { polled = { position: r.position, duration: r.duration, playing: r.playing, at: last.t }; refused.delete(who); }
       else { polled = null; if (r?.why === 'denied') refuse(who); }
     }).catch(() => { polled = null; }).finally(() => { asking = false; });

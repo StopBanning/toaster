@@ -12,7 +12,7 @@
 // What is not done: guessing an artist from a title when the channel is someone else (a label's channel, "Monstercat",
 // with "Rezz - Hypnotize"), or when there's no channel at all. That is a choice about what is shown (see the audit,
 // backlog/audio-sources-audit-2026-12-08.md), not a clear fix.
-const MUSIC_APP = /spotify|music|itunes|tidal|deezer|qobuz|foobar|musicbee|winamp|aimp|soundcloud|pandora/i;
+const MUSIC_APP = /spotify|music|itunes|tidal|deezer|qobuz|foobar|musicbee|winamp|aimp|soundcloud|pandora|rhythmbox|strawberry|clementine|elisa|lollypop|amberol|audacious|deadbeef|cmus|mpd|cantata|quodlibet|tauon|feishin|supersonic|g4music|gapless|harmonoid|cider|plexamp|ncspot|spotifyd|spotify_player/i;
 
 // "(Official Video)" and its kin, as a whole parenthesised or bracketed group
 const LABEL = /\s*[(\[]\s*(?:official\s+(?:music\s+)?(?:video|audio|lyric\s+video|visuali[sz]er|hd\s+video)|official|lyrics?(?:\s+video)?|with\s+lyrics|lyric\s+video|music\s+video|audio|visuali[sz]er|video|hd|hq|4k|uhd|1080p|720p|full\s+(?:song|version|album))\s*[)\]]/giu;

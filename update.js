@@ -74,7 +74,7 @@ async function check() {
   const mac = process.platform === 'darwin';
   const assets = rel.assets || [];
   const asset = (target) => assets.find((a) => a.name === `Toaster-${version}-${target}.zip`);
-  const zip = mac ? asset(`mac-${process.arch}`) || asset('mac-universal') : asset('win-x64');
+  const zip = mac ? asset(`mac-${process.arch}`) || asset('mac-universal') : process.platform === 'win32' ? asset('win-x64') : asset(`linux-${process.arch}`);
   const sha = /^sha256:([0-9a-f]{64})$/.exec(zip?.digest || '')?.[1];
   const appDir = path.dirname(process.execPath);
   found = { version, page: String(rel.html_url || `https://github.com/${REPO}/releases/latest`), zip: zip?.browser_download_url, size: zip?.size, sha, appDir };

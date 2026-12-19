@@ -478,9 +478,11 @@ body.mini.game-on #code { display: none; }
 .star-spark { position: fixed; z-index: 1000; pointer-events: none; color: var(--gold); font-size: 11px; line-height: 1; }
 /* macOS draws the traffic lights in the header's left, and has no caption buttons on the
    right. Fullscreen hides the lights, so the gap goes with them. */
-.os-mac { display: none; }
+.os-mac, .os-linux { display: none; }
 html.darwin .os-mac { display: inline; }
 html.darwin .os-win { display: none; }
+html.linux .os-linux { display: inline; }
+html.linux .os-win-only { display: none; }
 html.darwin header { left: 0; width: 100%; padding-left: 78px; padding-right: 12px; }
 html.darwin.full header { padding-left: 12px; }
 
