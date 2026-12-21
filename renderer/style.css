@@ -177,6 +177,7 @@ body.portal-full #portal { z-index: 1; }
 #cam { opacity: .62; }
 /* the cut-out (K): just you, over the visuals (still under the code) */
 body.cam-cut #cam { z-index: 1; opacity: .92; }
+body.cam-own #cam { z-index: 1; opacity: .92; } /* (thermal, pixel sort, nokia: in their own colours, over the backgrounds) */
 #dotcam { z-index: 1; } /* (you as dots over the backgrounds, as the cut-out: its black is see-through) */
 #voxcam { opacity: .85; } /* (the voxels in the camera's place, under the backgrounds; a room, so solid) */
 #field { opacity: calc(var(--field) * var(--field-k, 1.5) * var(--hush, 1)); } /* --field-k: the strength you pick (A) */

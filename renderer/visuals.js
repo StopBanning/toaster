@@ -7,6 +7,7 @@ import { beatRuns } from './codegen.js';
 import { createDominoes } from './dominoes.js';
 import { compileProgram } from './program.js';
 import { pictureMap, toPicture, place, cropFrom, maskU } from './camview.js';
+import { heatLut, thermalHeat, sortColumns, sortReach, lcdSize, lcdBits, paintLcd, musicState, kick as musicKick, stepMusic, sortAmount } from './camlooks.js';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 export const RAMP = ' .:-=+*#%@';
@@ -731,6 +732,23 @@ export function createWebcam(canvas) {
   let moshOut = null, moshNext = null, moshPrev = null, moshBar = null, see = null;
   let cutNow = null; // the cut-out's see-through this frame (0-255 a pixel of the picture), or null
   const at = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+  // The looks the music works (camlooks.js): thermal, pixel sort and nokia. They draw in their own colours (not the
+  // theme's two), the kick's sideways slices sit out, and they keep what they heard (the loudness, the sort's
+  // envelope, the backlight) in music, stepped by the time between drawn frames.
+  const OWN = new Set(['thermal', 'pixel sort', 'nokia']);
+  let music = musicState(), musicT = null, person = null, heat = null, heatTmp = null, lut = null;
+  let sortCv = null, sortCtx = null, sortKeys = null, sortCol = null; // pixel sort: its own colour picture, 480 across
+  let lcd = null; // nokia: { cols, rows, bits, cells, cv, cx, img }
+  // how much of each pixel of the picture is a person (0-255, into out), from the segmenter's mask (as the cut-out reads it)
+  function fillPerson(out, mask, sw, sh) {
+    const { scale, oy } = map, vw = video.videoWidth, vh = video.videoHeight;
+    for (let y = 0; y < sh; y++) {
+      const row = Math.floor(at((y + 0.5 - oy) / scale / vh, 0, 0.999) * mask.h) * mask.w;
+      // (the mask is the camera's own frame: the picture's column is looked up in it, flipped if the picture is mirrored)
+      for (let x = 0; x < sw; x++) out[y * sw + x] = at((mask.data[row + Math.floor(at(maskU(map, vw, x), 0, 0.999) * mask.w)] - 77) * 2.5, 0, 255);
+    }
+    return out;
+  }
   function applyFx(sw, sh, { mask, bar } = {}) {
     const n = sw * sh;
     if (fx === 'slit-scan') {
@@ -772,19 +790,56 @@ export function createWebcam(canvas) {
     if (fx === 'cut-out') {
       if (!mask || !map || !video?.videoWidth) return null; // till the first mask: all of it
       if (see?.length !== n) see = new Uint8ClampedArray(n);
-      const { scale, oy } = map, vw = video.videoWidth, vh = video.videoHeight;
-      for (let y = 0; y < sh; y++) {
-        const row = Math.floor(at((y + 0.5 - oy) / scale / vh, 0, 0.999) * mask.h) * mask.w;
-        for (let x = 0; x < sw; x++) {
-          // (the mask is the camera's own frame: the picture's column is looked up in it, flipped if the picture is mirrored)
-          const a = at((mask.data[row + Math.floor(at(maskU(map, vw, x), 0, 0.999) * mask.w)] - 77) * 2.5, 0, 255);
-          see[y * sw + x] = a;
-          lum[y * sw + x] = (lum[y * sw + x] * a) / 255;
-        }
-      }
+      fillPerson(see, mask, sw, sh);
+      for (let i = 0; i < n; i++) lum[i] = (lum[i] * see[i]) / 255;
       return see;
     }
+    if (fx === 'thermal') {
+      // the light levels become the heat (so the ASCII camera and the pop-ups show it too)
+      if (heat?.length !== n) { heat = new Float32Array(n); heatTmp = new Float32Array(n); person = new Uint8ClampedArray(n); }
+      const p = mask && map && video?.videoWidth ? fillPerson(person, mask, sw, sh) : null;
+      thermalHeat(lum, p, sw, sh, music.loud, heat, heatTmp);
+      for (let i = 0; i < n; i++) lum[i] = heat[i];
+      return null;
+    }
     return null;
+  }
+  // The pixel sort's picture: the camera in colour at 480 across, cropped and mirrored as the small one is, its
+  // levels lifted a little (a webcam's picture sits in the middle greys), its columns sorted as far as the music says.
+  function drawSorted(r) {
+    const vw = video.videoWidth, vh = video.videoHeight, w = 480, h = Math.max(1, Math.round((w * r.h) / r.w));
+    if (!sortCv) { sortCv = document.createElement('canvas'); sortCtx = sortCv.getContext('2d', { willReadFrequently: true }); }
+    if (sortCv.width !== w || sortCv.height !== h) { sortCv.width = w; sortCv.height = h; sortKeys = new Uint32Array(h); sortCol = new Uint32Array(h); }
+    const m = pictureMap(w, h, vw, vh, mirror);
+    sortCtx.save();
+    if (m.mirror) { sortCtx.translate(w, 0); sortCtx.scale(-1, 1); }
+    sortCtx.drawImage(video, m.ox, m.oy, vw * m.scale, vh * m.scale);
+    sortCtx.restore();
+    const img = sortCtx.getImageData(0, 0, w, h), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = (d[i] - 16) * 1.25; d[i + 1] = (d[i + 1] - 16) * 1.25; d[i + 2] = (d[i + 2] - 16) * 1.25; }
+    if ((music.amount || 0) > 0.03) {
+      const { lo, maxLen } = sortReach(music.amount, h, d);
+      sortColumns(d, w, h, lo, maxLen, sortKeys, sortCol);
+    }
+    sortCtx.putImageData(img, 0, 0);
+    ctx.drawImage(sortCv, r.x, r.y, r.w, r.h);
+  }
+  // The LCD: 84 cells across, dithered from the light levels, painted at 6 pixels a cell and drawn over the picture's place.
+  function drawLcd(r, sw, sh) {
+    const { cols, rows } = lcdSize(r.w, r.h), k = 6;
+    if (!lcd || lcd.cols !== cols || lcd.rows !== rows) {
+      const cv = document.createElement('canvas');
+      cv.width = cols * k; cv.height = rows * k;
+      const cx = cv.getContext('2d');
+      lcd = { cols, rows, bits: new Uint8Array(cols * rows), cells: new Float32Array(cols * rows), cv, cx, img: cx.createImageData(cols * k, rows * k) };
+    }
+    lcdBits(lum, sw, sh, cols, rows, lcd.bits, lcd.cells);
+    paintLcd(lcd.img, lcd.bits, cols, rows, k, music.back);
+    lcd.cx.putImageData(lcd.img, 0, 0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(lcd.cv, r.x, r.y, r.w, r.h);
+    ctx.restore();
   }
 
   // Where your face and eyes are, for the close-up pop-ups and the ID card: the system's face
@@ -963,18 +1018,29 @@ export function createWebcam(canvas) {
     // camera"). Everything drawn from the camera follows (see camview.js); the effects' last pictures
     // are let go, as they'd be flipped the wrong way.
     get mirrored() { return mirror; },
-    setMirror(on) { mirror = on !== false; hist.length = 0; moshOut = see = null; },
+    setMirror(on) { mirror = on !== false; hist.length = 0; moshOut = see = null; music = musicState(); },
     kick(s) { glitch = Math.min(1, 0.4 + s * 0.4); },
-    // The effect (K): none, cut-out, slit-scan, datamosh.
-    setFx(name) { fx = name; hist.length = 0; moshOut = see = null; },
+    // Every kick on the beat grid, with fewer flashes on too (the looks the music works calm themselves: see camlooks.js).
+    pulse(s) { musicKick(music, s); },
+    // (what the looks the music works hear right now, for the checks)
+    get heard() { return { ...music }; },
+    // The effect (K): none, cut-out, slit-scan, datamosh, thermal, pixel sort, nokia (the camera layer's own).
+    setFx(name) { fx = name; hist.length = 0; moshOut = see = null; music = musicState(); musicT = null; if (!OWN.has(fx)) sortCv = lcd = null; },
     // rect: where the camera goes, in CSS pixels; null for the whole window. opts: { mask (where
-    // a person is, from the tracker), bar (the bar number, for the datamosh's fresh pictures) }.
+    // a person is, from the tracker), bar (the bar number, for the datamosh's fresh pictures), t (now, seconds) and
+    // music (what the looks the music works hear: { loud, bass, drop, bpm, bassAt, calm }, see camlooks.js) }.
     // Webcams deliver about 30 frames a second, so drawing more often would only repeat frames.
     draw(col, rect, opts) {
       if (!stream || !video || video.readyState < 2) return;
       const now = performance.now();
       if (now - (this.lastDraw || 0) < 1000 / 31) return; // (the camera's own pace)
       this.lastDraw = now;
+      if (OWN.has(fx) && opts?.music) {
+        const t = opts.t ?? now / 1000, dt = musicT === null ? 0 : at(t - musicT, 0, 0.1);
+        musicT = t;
+        stepMusic(music, opts.music, dt);
+        music.amount = sortAmount(music, opts.music);
+      }
       const [W, H] = fit(canvas);
       const r = rect || { x: 0, y: 0, w: W, h: H };
       shownAt = r;
@@ -1001,6 +1067,23 @@ export function createWebcam(canvas) {
       }
       const alpha = applyFx(sw, sh, opts);
       cutNow = alpha;
+      if (OWN.has(fx)) {
+        track(sw, sh);
+        glitch = 0;
+        ctx.clearRect(0, 0, W, H);
+        if (fx === 'pixel sort') { drawSorted(r); return; }
+        if (fx === 'nokia') { drawLcd(r, sw, sh); return; }
+        // thermal: the heat through the palette, the coldest see-through so the visuals show round you
+        lut ??= heatLut();
+        for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+          const v = lum[p] | 0;
+          d[i] = lut[v * 3]; d[i + 1] = lut[v * 3 + 1]; d[i + 2] = lut[v * 3 + 2];
+          d[i + 3] = v < 40 ? v * 6 : 255;
+        }
+        sctx.putImageData(img, 0, 0);
+        ctx.drawImage(small, r.x, r.y, r.w, r.h);
+        return;
+      }
       // duotone: dark parts take the background colour, bright parts the text colour
       for (let i = 0, p = 0; i < d.length; i += 4, p++) {
         const v = lum[p] / 255;

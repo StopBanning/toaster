@@ -91,8 +91,9 @@ const FIELD_VIS = ['spectrum', 'rain', 'scope']; // and the ones drawn as ASCII,
 const THEMES = ['bluescreen', 'blackscreen', 'terminal', 'pink', 'whitescreen', 'dynamic', 'softclub', 'fall2003']; // (kept by its place in this list: a new one goes last)
 const DROPS = ['xp takeover', 'y2k bug', 'blue screen', 'not responding', 'off'];
 // The camera's effects (K): none, just you over the visuals, slit-scan, datamosh, windows, glass,
-// dots, voxels.
-const CAM_FX = ['none', 'cut-out', 'slit-scan', 'datamosh', 'windows', 'glass', 'dots', 'voxels'];
+// dots, voxels, and three the music works (camlooks.js): thermal, pixel sort, nokia. (Kept by their place: a new one goes last.)
+const CAM_FX = ['none', 'cut-out', 'slit-scan', 'datamosh', 'windows', 'glass', 'dots', 'voxels', 'thermal', 'pixel sort', 'nokia'];
+const CAM_MUSIC = ['thermal', 'pixel sort', 'nokia'];
 // How strongly the ASCII background shows (A): a multiple of each theme's own strength (--field).
 const STRENGTHS = [['soft', 1], ['normal', 1.5], ['bold', 2.2]];
 
@@ -1127,6 +1128,7 @@ function kickVisuals(s) {
   field.kick(s); spiral.kick(s); wheel.kick(s); glass.kick(s); segcam.kick(s); takeover.kick(); y2k.kick();
   lens.kick(s, state.calm);
   handPoints.kick(s, state.calm);
+  cam.pulse(s); // (the camera's looks the music works: the nokia's backlight sits still with fewer flashes, camlooks.js)
   fire.kick(s, state.calm);
   if (VISUALS[state.visual] === 'arcs') arcs.kick(s, state.calm);
   portal.kick(s, state.calm);
@@ -1706,7 +1708,8 @@ function setGlass(on) {
 // K: the camera's effect. The cut-out puts you over the visuals (the camera layer above them,
 // see-through round you); glass (the portals' look, drawn by them over the whole picture, in
 // colour) makes you clear, the room bent through you; dots and voxels redraw the picture on layers
-// of their own; the others work on the picture as it is.
+// of their own; thermal, pixel sort and nokia redraw it on the camera's own layer in their own colours, worked by
+// the music; the others work on the picture as it is.
 // The camera button: filled while it's on, with its look past the plain one, and its effect (K)
 // if there is one.
 function camLabel() {
@@ -1720,6 +1723,7 @@ function setCamFx(i, say) {
   cam.setFx(CAM_FX[i]);
   if (CAM_FX[i] === 'windows') asciiCam.clear(); // (the camera as text shows in the windows instead)
   document.body.classList.toggle('cam-cut', CAM_FX[i] === 'cut-out');
+  document.body.classList.toggle('cam-own', CAM_MUSIC.includes(CAM_FX[i])); // (in their own colours, over the backgrounds: style.css)
   portal.glassFx = CAM_FX[i] === 'glass';
   if (CAM_FX[i] !== 'dots') dotCam.clear();
   if (CAM_FX[i] !== 'voxels') voxCam.clear();
@@ -2080,6 +2084,20 @@ addEventListener('resize', sizeCard);
 
 // In the vertical layout the camera sits in the top part of the frame, and the ID card, while it's
 // on, in its place.
+// What the camera's looks the music works hear (camlooks.js): the loudness (the level in dB, and against the loudest
+// of late), the bass's level (30-160 Hz), a drop's first bars (full for 6 bars, gone over 2 more), the tempo, the
+// last bass hit, and Fewer flashes. The kicks come in by cam.pulse, from kickVisuals.
+const camBass = new Float32Array(6);
+function camMusic(t) {
+  const bar = 4 * (eng.tempo.P || 0.5), since = t - (eng.lastDrop ?? -99);
+  const db = Math.min(1, Math.max(0, (20 * Math.log10(eng.level || 1e-6) + 50) / 50)), rel = eng.loud > 1e-4 ? Math.min(1, (eng.level || 0) / eng.loud) : 0;
+  bands(eng, camBass, 30, 160);
+  return {
+    loud: eng.silent ? 0 : 0.55 * db + 0.45 * rel, bass: Math.max(...camBass),
+    drop: since < 0 ? 0 : since < 6 * bar ? 1 : Math.max(0, 1 - (since - 6 * bar) / (2 * bar)),
+    bpm: eng.tempo.locked ? eng.tempo.bpm : 110, bassAt: eng.lastBassHit?.t ?? null, calm: !!state.calm,
+  };
+}
 const camRect = () => (state.vertical ? { x: 0, y: 0, w: innerWidth, h: Math.round(innerHeight * 0.42) } : null);
 const camCovered = () => state.vertical && card.shown;
 
@@ -2777,14 +2795,14 @@ function drawFrame(t) {
   if (blocksShown()) punch.setBackdrop(mode !== 'off');
   if (blocksShown()) punch.draw(t, eng, col, syncOffset(), mode === 'worlds' || mode === 'chrome' || mode === 'spaghetti', state.blockLook, currentSong()?.title, WIDGET ? 'widget' : state.mini, THEMES[state.theme] === 'pink' ? 'pink' : 'blue');
   if (card.shown) card.draw(t, eng, { song: currentSong(), source: state.label, frame: cam.frame, face: meshFace() || cam.face, art: songArt() }, col);
-  cam.draw(col, camRect(), { mask: tracker.mask, bar: eng.bar });
+  cam.draw(col, camRect(), { mask: tracker.mask, bar: eng.bar, t, music: CAM_MUSIC.includes(CAM_FX[state.camFx]) ? camMusic(t) : null });
   if (dotCamOn()) dotCam.draw(t, { video: cam.video, mask: tracker.mask, rect: camRect(), eng, mirror: cam.mirrored, offset: syncOffset() });
   if (voxCamOn()) voxCam.draw(t, { video: cam.video, mask: tracker.mask, rect: camRect(), eng, mirror: cam.mirrored, offset: syncOffset() });
   if (cam.on) {
     // (the face is looked for while the finger frame is open too: a wink changes its filter; and for
     // the portals' skull)
     const windows = CAM_FX[state.camFx] === 'windows';
-    tracker.update(cam.video, state.eyes || windows || takeover.active || lens.showing || portal.wantsFace || (onLinux() && card.shown), ['cut-out', 'dots', 'voxels'].includes(CAM_FX[state.camFx]) || portal.wantsCut);
+    tracker.update(cam.video, state.eyes || windows || takeover.active || lens.showing || portal.wantsFace || (onLinux() && card.shown), ['cut-out', 'dots', 'voxels', 'thermal'].includes(CAM_FX[state.camFx]) || portal.wantsCut);
     // tracking that couldn't start is said (once, and again if it gives up), so the hand effects
     // not working isn't a mystery
     const optionalTrouble = Object.entries(tracker.featureErrors).filter(([, err]) => err);
