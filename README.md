@@ -68,7 +68,7 @@ Press **C** for the camera, and Toaster watches your hands (with Google's MediaP
   first, then x-ray, glass, a kaleidoscope, a time tunnel and more. Pull your hands apart and it grows; spread them wide and it
   fills the picture, with you cut out in front of it.
 - **Hand signs.** ✌️ for the next theme, 👍 to start or stop recording, ✊ to hush, 🖐 to come back.
-- **Camera effects.** **K** cuts you out over the visuals, or turns you into dots, voxels or glass.
+- **Camera effects.** **K** cuts you out over the visuals, or turns you into dots, voxels or glass; three looks play along with the song: a heat camera that runs hotter as it gets louder, a pixel sort that smears on the drop, and an old phone's screen whose backlight flashes on the kick.
 
 Keep your hands a little inside the edges of the picture: the tracker loses a hand that's half out of it.
 
@@ -110,7 +110,7 @@ to read, edit and send yourself. The full detail of every key and every backgrou
 | P | code look: dominoes, the handheld rhythm game, punchcard, none |
 | R | over the picture: the orb, the glass blob, both, none |
 | C | camera: behind the code, big eyes, ASCII, off |
-| K | camera effect: cut-out, slit-scan, datamosh, windows, glass, dots, voxels |
+| K | camera effect: cut-out, slit-scan, datamosh, windows, glass, dots, voxels, thermal, pixel sort, nokia |
 | D | the drop, now |
 | B | drop effect: XP takeover, the y2k bug, blue screen, not responding, off |
 | T | theme: bluescreen, blackscreen, terminal, pink, whitescreen, dynamic (the cover's colours), softclub, fall2003 |
