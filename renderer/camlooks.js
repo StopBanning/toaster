@@ -168,14 +168,17 @@ export function lcdColours(b) {
 // Paints the LCD into img (ImageData-like: data, width, height): each cell k pixels with a one-pixel gap, a pixel
 // that's on casting a faint shadow into its gap, as an LCD's do.
 export function paintLcd(img, bits, cols, rows, k, b) {
-  const { glass, ink, ghost } = lcdColours(b), d = img.data, W = img.width;
-  for (let y = 0; y < img.height; y++) {
-    const j = Math.floor(y / k), gy = y % k === k - 1;
-    for (let x = 0; x < W; x++) {
-      const i = Math.floor(x / k), gx = x % k === k - 1, p = (y * W + x) * 4;
-      const on = j < rows && i < cols && bits[j * cols + i];
-      const c = !on ? glass : gx || gy ? ghost : ink;
-      d[p] = c[0]; d[p + 1] = c[1]; d[p + 2] = c[2]; d[p + 3] = 255;
+  const { glass, ink, ghost } = lcdColours(b), W = img.width, H = img.height;
+  // (written a pixel at a time as one 32-bit word: red in the lowest byte, as the canvas's bytes are on every machine Toaster runs on)
+  const word = (c) => (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0];
+  const G = word(glass), I = word(ink), S = word(ghost);
+  const px = new Uint32Array(img.data.buffer, img.data.byteOffset, W * H);
+  for (let y = 0; y < H; y++) {
+    const j = Math.floor(y / k), gy = y % k === k - 1, row = y * W, cells = j < rows ? j * cols : -1;
+    for (let i = 0, x = 0; i < cols && x < W; i++) {
+      const on = cells >= 0 && bits[cells + i], fill = !on ? G : gy ? S : I, edge = !on ? G : S;
+      for (let e = Math.min(W, x + k - 1); x < e; x++) px[row + x] = fill;
+      if (x < W) px[row + x++] = edge;
     }
   }
 }

@@ -805,7 +805,8 @@ export function createWebcam(canvas) {
     return null;
   }
   // The pixel sort's picture: the camera in colour at 480 across, cropped and mirrored as the small one is, its
-  // levels lifted a little (a webcam's picture sits in the middle greys), its columns sorted as far as the music says.
+  // levels lifted a little (a webcam's picture sits in the middle greys), its columns sorted as far as the music says
+  // (read back and sorted only while it does: between hits the picture is drawn as it is).
   function drawSorted(r) {
     const vw = video.videoWidth, vh = video.videoHeight, w = 480, h = Math.max(1, Math.round((w * r.h) / r.w));
     if (!sortCv) { sortCv = document.createElement('canvas'); sortCtx = sortCv.getContext('2d', { willReadFrequently: true }); }
@@ -813,15 +814,15 @@ export function createWebcam(canvas) {
     const m = pictureMap(w, h, vw, vh, mirror);
     sortCtx.save();
     if (m.mirror) { sortCtx.translate(w, 0); sortCtx.scale(-1, 1); }
+    sortCtx.filter = 'brightness(0.92) contrast(1.3)'; // (the lift, done by the canvas: no pixels read back between hits)
     sortCtx.drawImage(video, m.ox, m.oy, vw * m.scale, vh * m.scale);
     sortCtx.restore();
-    const img = sortCtx.getImageData(0, 0, w, h), d = img.data;
-    for (let i = 0; i < d.length; i += 4) { d[i] = (d[i] - 16) * 1.25; d[i + 1] = (d[i + 1] - 16) * 1.25; d[i + 2] = (d[i + 2] - 16) * 1.25; }
     if ((music.amount || 0) > 0.03) {
+      const img = sortCtx.getImageData(0, 0, w, h), d = img.data;
       const { lo, maxLen } = sortReach(music.amount, h, d, sortHist);
       sortColumns(d, w, h, lo, maxLen, sortKeys, sortCol);
+      sortCtx.putImageData(img, 0, 0);
     }
-    sortCtx.putImageData(img, 0, 0);
     ctx.drawImage(sortCv, r.x, r.y, r.w, r.h);
   }
   // The LCD: 84 cells across, dithered from the light levels, painted at 6 pixels a cell and drawn over the picture's place.
