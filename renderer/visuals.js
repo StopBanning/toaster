@@ -737,7 +737,7 @@ export function createWebcam(canvas) {
   // envelope, the backlight) in music, stepped by the time between drawn frames.
   const OWN = new Set(['thermal', 'pixel sort', 'nokia']);
   let music = musicState(), musicT = null, person = null, heat = null, heatTmp = null, lut = null;
-  let sortCv = null, sortCtx = null, sortKeys = null, sortCol = null; // pixel sort: its own colour picture, 480 across
+  let sortCv = null, sortCtx = null, sortKeys = null, sortCol = null, sortHist = new Uint32Array(256); // pixel sort: its own colour picture, 480 across
   let lcd = null; // nokia: { cols, rows, bits, cells, cv, cx, img }
   // how much of each pixel of the picture is a person (0-255, into out), from the segmenter's mask (as the cut-out reads it)
   function fillPerson(out, mask, sw, sh) {
@@ -818,7 +818,7 @@ export function createWebcam(canvas) {
     const img = sortCtx.getImageData(0, 0, w, h), d = img.data;
     for (let i = 0; i < d.length; i += 4) { d[i] = (d[i] - 16) * 1.25; d[i + 1] = (d[i + 1] - 16) * 1.25; d[i + 2] = (d[i + 2] - 16) * 1.25; }
     if ((music.amount || 0) > 0.03) {
-      const { lo, maxLen } = sortReach(music.amount, h, d);
+      const { lo, maxLen } = sortReach(music.amount, h, d, sortHist);
       sortColumns(d, w, h, lo, maxLen, sortKeys, sortCol);
     }
     sortCtx.putImageData(img, 0, 0);
@@ -1073,12 +1073,12 @@ export function createWebcam(canvas) {
         ctx.clearRect(0, 0, W, H);
         if (fx === 'pixel sort') { drawSorted(r); return; }
         if (fx === 'nokia') { drawLcd(r, sw, sh); return; }
-        // thermal: the heat through the palette, the coldest see-through so the visuals show round you
+        // thermal: the heat through the palette, the whole picture (a heat camera's room is there, cold)
         lut ??= heatLut();
         for (let i = 0, p = 0; i < d.length; i += 4, p++) {
           const v = lum[p] | 0;
           d[i] = lut[v * 3]; d[i + 1] = lut[v * 3 + 1]; d[i + 2] = lut[v * 3 + 2];
-          d[i + 3] = v < 40 ? v * 6 : 255;
+          d[i + 3] = 255;
         }
         sctx.putImageData(img, 0, 0);
         ctx.drawImage(small, r.x, r.y, r.w, r.h);

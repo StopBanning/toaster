@@ -39,6 +39,10 @@ test('thermal: the palette runs from near-black blue to white, a person is hotte
   assert.ok(quiet[mid] > quiet[room] + 40, 'you glow against the room');
   assert.ok(loud[mid] > quiet[mid] + 60, 'the loudness heats you');
   assert.ok(loud[room] - quiet[room] < loud[mid] - quiet[mid], 'and the room only a little');
+  // an ordinarily lit person in a loud stretch reaches the palette's yellow to white
+  const face = new Uint8ClampedArray(n).fill(0.3 * 255);
+  assert.ok(thermalHeat(face, person, w, h, 0.9, new Float32Array(n), new Float32Array(n))[mid] >= 0.88 * 255);
+  assert.ok(thermalHeat(face, person, w, h, 0.1, new Float32Array(n), new Float32Array(n))[mid] < 0.5 * 255, 'a quiet one stays violet');
   // before the segmenter's first mask: the light alone
   const lit = new Uint8ClampedArray(n).fill(20);
   lit.fill(230, 0, n / 2);

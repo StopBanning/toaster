@@ -39,8 +39,9 @@ export function thermalHeat(lum, person, w, h, loud, out, tmp) {
     let v;
     if (person) {
       const p = person[i] / 255;
-      // the room: cold, its lights a little warmer; you: warm, hotter where you're lit, and the louder the hotter
-      v = (1 - p) * (0.05 + 0.32 * l + 0.08 * loud) + p * (0.3 + 0.42 * l + 0.4 * loud);
+      // the room: cold, its lights a little warmer; you: warm, hotter where you're lit (a face, hands), and the louder
+      // the hotter: a quiet stretch violet, an ordinary one orange, a loud one yellow to white
+      v = (1 - p) * (0.05 + 0.32 * l + 0.08 * loud) + p * (0.28 + 0.5 * l + 0.55 * loud);
     } else v = 0.06 + 0.62 * l + 0.3 * loud * l;
     tmp[i] = clamp(v, 0, 1) * 255;
   }
@@ -111,8 +112,9 @@ export function sortColumns(px, w, h, lo, maxLen, keys, col) {
 // How far the sort goes (0-1) to the threshold and the longest run, for the picture px (RGBA, h high). The threshold
 // is a share of the picture, not a fixed light (a dark room would hardly sort): the brightest 15% at a light hit, up
 // to 85% at a drop's full reach.
-export function sortReach(amount, h, px) {
-  const a = clamp(amount, 0, 1), hist = new Uint32Array(256);
+export function sortReach(amount, h, px, hist = new Uint32Array(256)) {
+  const a = clamp(amount, 0, 1);
+  hist.fill(0);
   let n = 0;
   for (let i = 0; i < px.length; i += 16) { hist[(px[i] * 77 + px[i + 1] * 150 + px[i + 2] * 29) >> 8]++; n++; }
   let want = n * (0.15 + 0.7 * a), lo = 256;
