@@ -104,7 +104,7 @@ test('the portal\'s skull and the camera layer follow the flag, and nothing else
   assert.match(visuals, /get mirrored\(\) \{ return mirror; \}/);
   assert.match(visuals, /setMirror\(on\) \{ mirror = on !== false; hist\.length = 0; moshOut = see = null; music = musicState\(\); \}/);
   // (the pixel sort's own colour picture is drawn by the same flag)
-  assert.match(visuals, /const m = pictureMap\(w, h, vw, vh, mirror\);\n\s+sortCtx\.save\(\);\n\s+if \(m\.mirror\) \{ sortCtx\.translate\(w, 0\); sortCtx\.scale\(-1, 1\); \}/);
+  assert.match(visuals, /const m = pictureMap\(w, h, vw, vh, mirror\);\s+sortCtx\.save\(\);\s+if \(m\.mirror\) \{ sortCtx\.translate\(w, 0\); sortCtx\.scale\(-1, 1\); \}/);
   assert.doesNotMatch(visuals, /sw - x - 0\.5 - ox/);
   // the three that draw from the camera get the flag from app.js
   assert.match(app, /dotCam\.draw\(t, \{[^}]*mirror: cam\.mirrored/);

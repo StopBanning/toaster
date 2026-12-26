@@ -25,7 +25,7 @@ test('the app feeds them the music, the kicks with fewer flashes too, and the th
   assert.match(app, /document\.body\.classList\.toggle\('cam-own', CAM_MUSIC\.includes\(CAM_FX\[i\]\)\)/);
   assert.match(css, /body\.cam-own #cam \{ z-index: 1; opacity: \.92; \}/);
   // their own colours: the kick's sideways slices and the theme's duotone sit out
-  assert.match(visuals, /if \(OWN\.has\(fx\)\) \{\n\s+track\(sw, sh\);\n\s+glitch = 0;/);
+  assert.match(visuals, /if \(OWN\.has\(fx\)\) \{\s+track\(sw, sh\);\s+glitch = 0;/);
 });
 
 test('thermal: the palette runs from near-black blue to white, a person is hotter than the room, and louder is hotter', () => {
