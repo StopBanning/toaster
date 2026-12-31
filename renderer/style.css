@@ -224,7 +224,35 @@ body:not(.glass-on) .ln .txt, body:not(.glass-on) #code .panel { border-radius: 
   background: linear-gradient(var(--fg), var(--fg)) left bottom / calc(var(--k) * 100%) 2px no-repeat,
     linear-gradient(var(--dim), var(--dim)) left bottom / 100% 2px no-repeat;
 }
-.tok.on { outline: 2px solid var(--accent); background: var(--hl-bg); }
+/* the token whose sound plays now fills with a bold box, a colour of its own for each line (try: exec/lit-code). Each line's
+   colour is a hue turned from the accent's (a grey accent starts at pink, so a fixed theme gives pink, green, white, blue, gold,
+   violet), lit enough to read dark text on in a dark theme and dark enough for light text on a light one. It comes up at once
+   and fades out over the next beat, not on glass (its panes draw the colour at the moment a class changes, so no fade there). */
+:root { --lit-l: .8; --lit-cmin: .22; --lit-cmax: .3; }
+:root[data-theme="whitescreen"], :root[data-theme="softclub"] { --lit-l: .5; --lit-cmin: .17; --lit-cmax: .24; }
+/* (the arcs force light text on near-black, over any theme: the bright boxes there) */
+body.arcs-on #code { --lit-l: .8; --lit-cmin: .22; --lit-cmax: .3; }
+#ln-bd { --lit: oklch(from var(--accent) var(--lit-l) clamp(var(--lit-cmin), c, var(--lit-cmax)) h); }
+#ln-sd { --lit: var(--fg); }
+#ln-hhc, #ln-hho { --lit: oklch(from var(--accent) var(--lit-l) clamp(var(--lit-cmin), c, var(--lit-cmax)) calc(h + 140)); }
+#ln-bassline { --lit: oklch(from var(--accent) var(--lit-l) clamp(var(--lit-cmin), c, var(--lit-cmax)) calc(h + 230)); }
+#ln-chords { --lit: oklch(from var(--accent) var(--lit-l) clamp(var(--lit-cmin), c, var(--lit-cmax)) calc(h + 75)); }
+#ln-vox { --lit: oklch(from var(--accent) var(--lit-l) clamp(var(--lit-cmin), c, var(--lit-cmax)) calc(h + 300)); }
+/* the box hugs more than the letters (padding, with a margin the same size back so the text doesn't move), the word goes bold, a bloom
+   round it, and the line's own plate takes a wash of the colour while one of its tokens is lit. codeview.js fades them out on the clock:
+   --k on a token (1 while it plays, 0 about a beat later), --wk on a line (its brightest token's) */
+.tok { --k: 0; padding: .12em .22em; margin: 0 -.22em; background: color-mix(in srgb, var(--lit, var(--accent)) calc(var(--k) * 100%), transparent);
+  box-shadow: 0 0 .5em color-mix(in srgb, var(--lit, var(--accent)) calc(var(--k) * 100%), transparent), 0 0 1.6em .15em color-mix(in srgb, var(--lit, var(--accent)) calc(var(--k) * 70%), transparent); }
+.tok.fade { font-weight: 800; --flip: clamp(0%, calc((var(--k) - .62) * 100000%), 100%); color: color-mix(in srgb, var(--bg) var(--flip), var(--fg));
+  text-shadow: 0 0 .12em color-mix(in srgb, var(--bg) calc(100% - var(--flip)), transparent), 0 0 .3em color-mix(in srgb, var(--bg) calc(100% - var(--flip)), transparent); } /* (the letters stay the colour that reads on the fill while it is strong, then turn to the text colour all at once, with a halo in the background colour so they read on what is left of it: never a blend on a mid-tone fill) */
+.tok.on { color: var(--bg); font-weight: 800; }
+/* Fewer flashes, or the colour boxes switched off (Z): no boxes or washes, the token outlined as it was before them */
+body:is(.calm, .plain-code) .tok { --k: 0 !important; padding: 0; margin: 0; }
+body:is(.calm, .plain-code) .tok.fade { color: inherit; font-weight: inherit; text-shadow: none; }
+body:is(.calm, .plain-code) .ln .txt { --wk: 0; }
+body:is(.calm, .plain-code) .tok.on { outline: 2px solid var(--accent); background: var(--hl-bg); color: inherit; font-weight: inherit; }
+body:not(.glass-on) .ln .txt { background: color-mix(in srgb, var(--lit, var(--accent)) calc(var(--wk, 0) * 30%), var(--line-bg)); }
+body.glass-on .ln .txt { background: color-mix(in srgb, var(--lit, var(--accent)) calc(var(--wk, 0) * 30%), transparent); }
 .caret {
   display: inline-block; width: .6em; height: 1.2em; margin-right: -.6em; vertical-align: text-bottom;
   background: var(--fg); animation: blink 1s steps(1) infinite;

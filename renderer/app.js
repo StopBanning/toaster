@@ -221,6 +221,7 @@ const state = {
   mini: false, // the mini player (W): a small window over everything else
   codeHidden: false, // Z: the code hidden, just the visuals (Toaster as a visualizer)
   stagedTypos: false, // optional theatrical typing mistakes, disabled in recordings
+  plainCode: false, // Z's last setting: the code without the colour boxes that light each sounding word (style.css .plain-code)
   beatHidden: false, // Z's middle setting: just the beat hidden, the drum lines and their grid (for music with no pulse)
   crt: false, // Y: an old screen over everything (see #tube in the CSS)
   look: 'off', // U: a look over the visuals and under the code (renderer/post.js)
@@ -264,7 +265,7 @@ let col = { bg: [5, 29, 181], fg: [255, 255, 255], ink: [2, 11, 69] };
 
 // The look you picked (background and its strength, blocks, orb, card, glass, theme, drop effect)
 // is remembered between launches. The camera always starts off.
-const SAVED = ['handPoints', 'perfectCopy', 'stagedTypos', 'hintsDone', 'keys', 'codeHidden', 'beatHidden', 'crt', 'look', 'strength', 'blocks', 'blockLook', 'gameScreens', 'orb', 'card', 'cardV', 'cardBig', 'glass', 'glassHands', 'theme', 'drop', 'syncTrim', 'camFx', 'calm', 'updates', 'mirror', 'playerBar', 'playerRec', 'worldLook', 'chromeCollage', 'spectroTheme', 'sceneryTheme', 'sceneryScene', 'spaghettiKind', 'radio', 'seenVersion', 'userScenes', 'radioStations', 'spotifyLinks', 'queueRepeat', 'queueShuffle', 'libCover', 'queueResume', 'recentAlbums', 'glassPlates', 'earthClip', 'patternKick', 'earthTour', 'beatOut'];
+const SAVED = ['handPoints', 'perfectCopy', 'stagedTypos', 'hintsDone', 'keys', 'codeHidden', 'beatHidden', 'plainCode', 'crt', 'look', 'strength', 'blocks', 'blockLook', 'gameScreens', 'orb', 'card', 'cardV', 'cardBig', 'glass', 'glassHands', 'theme', 'drop', 'syncTrim', 'camFx', 'calm', 'updates', 'mirror', 'playerBar', 'playerRec', 'worldLook', 'chromeCollage', 'spectroTheme', 'sceneryTheme', 'sceneryScene', 'spaghettiKind', 'radio', 'seenVersion', 'userScenes', 'radioStations', 'spotifyLinks', 'queueRepeat', 'queueShuffle', 'libCover', 'queueResume', 'recentAlbums', 'glassPlates', 'earthClip', 'patternKick', 'earthTour', 'beatOut'];
 function sceneDomains() {
   return { visual: VISUALS, theme: THEMES, blockLook: BLOCK_LOOKS, gameScreens: GAME_SCREENS,
     sceneryScene: ['auto', ...scenery.scenes], blocks: true, vertical: true, orb: true, libCover: COVER_LOOKS,
@@ -332,6 +333,7 @@ function loadSettings() {
   state.glass = state.glass === true;
   state.glassHands = state.glassHands === true;
   state.codeHidden = state.codeHidden === true;
+  state.plainCode = state.plainCode === true;
   state.beatHidden = state.beatHidden === true && !state.codeHidden;
   state.crt = state.crt === true;
   state.perfectCopy = state.perfectCopy === true;
@@ -1438,9 +1440,11 @@ function setOrb(on) {
 // Z: the code hidden, just the visuals, for Toaster as a visualizer; or (beat) just its beat hidden, the drum lines
 // and their grid, for music with no pulse (Z's middle setting: see nextCodeSetting). It's still written underneath,
 // so it shows again as it stands.
-function setCodeHidden(on, beat = false) {
+function setCodeHidden(on, beat = false, plain = state.plainCode) {
   state.codeHidden = on;
   state.beatHidden = !on && beat;
+  state.plainCode = plain;
+  document.body.classList.toggle('plain-code', state.plainCode);
   document.body.classList.toggle('nocode', on);
   document.body.classList.toggle('nobeat', state.beatHidden);
   footerKeys();
@@ -1448,7 +1452,8 @@ function setCodeHidden(on, beat = false) {
 }
 // what Z has done, and what it does next
 function codeSaid() {
-  return state.codeHidden ? `code hidden: ${K('code')} for all but the beat` : state.beatHidden ? `beat hidden: ${K('code')} shows it all` : 'code shown';
+  return state.codeHidden ? `code hidden: ${K('code')} for all but the beat` : state.beatHidden ? `beat hidden: ${K('code')} shows it all, without the colour boxes`
+    : state.plainCode ? `code without the colour boxes: ${K('code')} brings them back` : 'code shown';
 }
 
 // Y: the CRT, an old TV over everything (#tube and body.tube-on in the CSS; .crt is the drop effect's
@@ -2501,7 +2506,7 @@ async function takeBegin() {
 // layout: the copy keeps the shape the recording began with)
 // (and the toggles and A's variants a scene doesn't hold: the orb, the card, hush, the drop effect, the CRT, the look, the worlds'
 // look, the chrome's collage, the noodles, the spectrogram's colours; applied in the copy by takeSetters)
-const TAKE_EXTRAS = ['orb', 'glass', 'card', 'cardV', 'cardBig', 'hushed', 'drop', 'crt', 'look', 'worldLook', 'chromeCollage', 'spaghettiKind', 'spectroTheme'];
+const TAKE_EXTRAS = ['orb', 'glass', 'card', 'cardV', 'cardBig', 'hushed', 'drop', 'crt', 'look', 'worldLook', 'chromeCollage', 'spaghettiKind', 'spectroTheme', 'plainCode'];
 const takeSetup = () => { const { vertical, ...rest } = currentSetup(); return { ...rest, ...Object.fromEntries(TAKE_EXTRAS.map((k) => [k, state[k]])) }; };
 function takeNote(t) {
   const now = JSON.stringify(takeSetup());
@@ -2756,7 +2761,9 @@ function drawFrame(t) {
   { // (the code's plates darker over a pale Earth view: earth.js sampleLuma; the glass panes by how pale, eased so a clip's change of light is not a jump)
     { const ao = mode === 'arcs'; if (document.body.classList.contains('arcs-on') !== ao) document.body.classList.toggle('arcs-on', ao); } // (style.css: near-black code panels over the light)
     const br = mode === 'earth' && earth.bright; if (document.body.classList.contains('earth-bright') !== br) document.body.classList.toggle('earth-bright', br);
-    const want = mode === 'earth' ? Math.max(0, Math.min(1, (earth.luma - 0.11) / 0.11)) : mode === 'arcs' ? 1 : 0; // (the arcs: the panes tint hard, near-black, as the plates do: style.css body.arcs-on)
+    // (a light theme's text is dark, and most pictures under it are dark: its panes tint as hard as over a pale Earth)
+    const light = 0.299 * col.bg[0] + 0.587 * col.bg[1] + 0.114 * col.bg[2] > 128;
+    const want = light || mode === 'arcs' ? 1 : mode === 'earth' ? Math.max(0, Math.min(1, (earth.luma - 0.11) / 0.11)) : 0; // (the arcs: the panes tint hard, near-black, as the plates do: style.css body.arcs-on)
     paleEase += (want - paleEase) * 0.12; if (Math.abs(want - paleEase) < 0.004) paleEase = want;
     post.setPale(paleEase);
   }
@@ -3040,7 +3047,7 @@ const ACTIONS = [
   { id: 'look', key: 'u', run: () => setLook(LOOKS[(LOOKS.indexOf(state.look) + 1) % LOOKS.length]) },
   { id: 'name', key: 'e', run: () => renameSong() },
   { id: 'hide', key: 'h', run: () => document.body.classList.toggle('clean') },
-  { id: 'code', key: 'z', run: () => { const next = nextCodeSetting(state); setCodeHidden(next.codeHidden, next.beatHidden); flashStatus(codeSaid()); } },
+  { id: 'code', key: 'z', run: () => { const next = nextCodeSetting(state); setCodeHidden(next.codeHidden, next.beatHidden, next.plainCode); flashStatus(codeSaid()); } },
   { id: 'full', key: 'f', run: () => window.nc?.toggleFullscreen() },
 ];
 // the footer's list of keys, in this order: [actions..., what it says]
@@ -3086,7 +3093,7 @@ const ROUNDS = {
     return { word: 'card', names: ['off', 'on', 'big'], at: !on ? 0 : state.cardBig ? 2 : 1,
       pick: (i) => { if (state.vertical) state.cardV = i > 0; else state.card = i > 0; state.cardBig = i === 2; applyCard(); saveSettings(); } };
   },
-  code: () => ({ word: 'the code', names: ['shown', 'hidden', 'all but the beat'], at: state.codeHidden ? 1 : state.beatHidden ? 2 : 0, pick: (i) => { setCodeHidden(i === 1, i === 2); flashStatus(codeSaid()); } }),
+  code: () => ({ word: 'the code', names: ['shown', 'hidden', 'all but the beat', 'no colour boxes'], at: state.codeHidden ? 1 : state.beatHidden ? 2 : state.plainCode ? 3 : 0, pick: (i) => { setCodeHidden(i === 1, i === 2, i === 3); flashStatus(codeSaid()); } }),
 };
 const strip = $('strip');
 let stripId = null, stripT = 0;
@@ -3190,10 +3197,10 @@ const paletteEntries = () => [
     aliases: look === 'game' ? ['handheld', 'game'] : [],
     run: () => { state.blockLook = look; setBlocks(true); flashStatus('code look: ' + look); },
   })),
-  // Z's three settings, by name
-  ...[['shown', false, false], ['hidden', true, false], ['the beat hidden', false, true]].map(([name, on, beat]) => ({
-    id: 'code:' + name, name: 'code: ' + name, aliases: beat ? ['drums', 'ambient', 'no beat'] : [],
-    run: () => { setCodeHidden(on, beat); flashStatus(codeSaid()); },
+  // Z's settings, by name
+  ...[['shown', false, false, false], ['hidden', true, false, false], ['the beat hidden', false, true, false], ['shown without the colour boxes', false, false, true]].map(([name, on, beat, plain]) => ({
+    id: 'code:' + name, name: 'code: ' + name, aliases: beat ? ['drums', 'ambient', 'no beat'] : plain ? ['lit code', 'highlight', 'quiet'] : [],
+    run: () => { setCodeHidden(on, beat, plain); flashStatus(codeSaid()); },
   })),
   ...GAME_SCREENS.map((screen) => ({
     id: 'screen:' + screen, name: 'handheld screens: ' + screenName(screen), aliases: screen === 'jp' ? ['japan', 'jp'] : [],
@@ -3374,7 +3381,7 @@ function nextWhat() {
 }
 // (Z's word: what it does next, as the code is now)
 function codeNext() {
-  return state.codeHidden ? 'code, no beat' : state.beatHidden ? 'all the code' : 'hide code';
+  return state.codeHidden ? 'code, no beat' : state.beatHidden ? 'all the code' : state.plainCode ? 'colour boxes' : 'hide code';
 }
 function footerKeys() {
   const word = (f) => (f[0] === 'code' ? codeNext() : f[f.length - 1]);
@@ -3556,7 +3563,7 @@ const controls = createControls({
     look: () => state.look,
     name: () => state.manual?.title || '',
     hide: () => onoff(document.body.classList.contains('clean')),
-    code: () => ({ text: state.codeHidden ? 'on' : state.beatHidden ? 'just the beat' : 'off', on: state.codeHidden || state.beatHidden }),
+    code: () => ({ text: state.codeHidden ? 'on' : state.beatHidden ? 'just the beat' : state.plainCode ? 'no colour boxes' : 'off', on: state.codeHidden || state.beatHidden || state.plainCode }),
     full: () => onoff(document.fullscreenElement || document.webkitFullscreenElement),
   },
   can: {
@@ -3783,6 +3790,7 @@ const takeSetters = {
   card: (on) => { state.card = on; applyCard(); }, cardV: (on) => { state.cardV = on; applyCard(); }, cardBig: (on) => { state.cardBig = on; applyCard(); },
   drop: (i) => { state.drop = i; }, worldLook: (look) => { state.worldLook = look; worlds.setLook(look); },
   chromeCollage: (on) => { state.chromeCollage = on; }, spaghettiKind: (kind) => { state.spaghettiKind = kind; }, spectroTheme: (on) => { state.spectroTheme = on; },
+  plainCode: (on) => setCodeHidden(state.codeHidden, state.beatHidden, on),
 };
 const applySetup = (settings) => applyPreset({ name: 'take', settings }, { ...state, visual: VISUALS[state.visual], theme: THEMES[state.theme], codeHidden: state.beatHidden ? 'beat' : state.codeHidden }, takeSetters).catch(() => false);
 // (the look's own pieces ready, its shaders compiled and pictures loaded: drawn again and again at one moment of the clock till

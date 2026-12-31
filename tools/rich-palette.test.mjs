@@ -34,7 +34,10 @@ test('the scenery is handed the palette only in the theme\'s colours, and sets t
 
 test('the highlights take the accent: marks and large text the accent, text and what text sits on the accent as text', () => {
   const rule = (sel) => { const i = css.indexOf('\n' + sel + ' {'); assert.ok(i >= 0, sel); return css.slice(i, css.indexOf('}', i)); };
-  assert.match(rule('.tok.on'), /outline: 2px solid var\(--accent\)/);
+  // (the sounding token fills with its line's colour, turned from the accent's; with Fewer flashes on it is the accent outline)
+  assert.match(css, /^\.tok \{ --k: 0;[^\n]*var\(--lit, var\(--accent\)\)/m);
+  assert.match(css, /^#ln-bd \{ --lit: oklch\(from var\(--accent\) /m);
+  assert.match(rule('body:is(.calm, .plain-code) .tok.on'), /outline: 2px solid var\(--accent\)/);
   assert.match(rule('.panel .cur, .panel .lab.on'), /background: var\(--accent\)/);
   assert.match(rule('#card .c-id'), /color: var\(--accent\)/);
   assert.match(rule('#card .c-title'), /color: var\(--accent-text\)/);
