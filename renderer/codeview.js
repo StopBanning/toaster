@@ -23,6 +23,8 @@ const TYPO_CHANCE = 0.03;
 // know the show see a red error box with nothing to say it's staged, and take it for a bug.
 const SLIP_CHANCE = 0.03, SLIP_GAP = 45;
 let lastSlip = -Infinity; // when the last slip was (seconds)
+// The lines whose tokens light with a sound, and how long a lit box takes to fade out (seconds: about a beat).
+const LIT_LINES = ['bd', 'sd', 'hhc', 'hho', 'bassline', 'chords', 'vox'], LIT_FADE = 0.45;
 const SLIP_LINES = new Set(['bd', 'sd', 'hhc', 'hho', 'bassline', 'chords', 'vox']);
 const SLIP_ERROR = { ')': 'SyntaxError: missing ) after argument list', '"': 'SyntaxError: Invalid or unexpected token' };
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -75,13 +77,14 @@ export function head(s) {
   return s;
 }
 
-// Z goes round three settings for the code: all of it; none (just the visuals, for Toaster as a visualizer); then
-// all but the beat, the drum lines and their grid hidden (body.nobeat in the CSS), for music with no pulse. Each is
-// { codeHidden, beatHidden }, as the app saves it, so an older Toaster's codeHidden: true is still none of it.
-export function nextCodeSetting({ codeHidden, beatHidden }) {
-  if (codeHidden) return { codeHidden: false, beatHidden: true }; // none: all but the beat next
-  if (beatHidden) return { codeHidden: false, beatHidden: false }; // then all of it
-  return { codeHidden: true, beatHidden: false };
+// Z goes round four settings for the code: all of it; none (just the visuals, for Toaster as a visualizer); all but
+// the beat, the drum lines and their grid hidden (body.nobeat in the CSS), for music with no pulse; then all of it
+// without the colour boxes (body.plain-code). Each is { codeHidden, beatHidden, plainCode }, as the app saves it, so an older Toaster's codeHidden: true is still none of it.
+export function nextCodeSetting({ codeHidden, beatHidden, plainCode }) {
+  if (codeHidden) return { codeHidden: false, beatHidden: true, plainCode: false }; // none: all but the beat next
+  if (beatHidden) return { codeHidden: false, beatHidden: false, plainCode: true }; // then all of it, without the colour boxes
+  if (plainCode) return { codeHidden: false, beatHidden: false, plainCode: false }; // then the boxes again
+  return { codeHidden: true, beatHidden: false, plainCode: false };
 }
 
 // Sliders: slider(value, min, max) parts, their values, and where a value sits in its range.
@@ -424,7 +427,7 @@ export function createCodeView(ids) {
       const bar = eng.tempo.locked && !eng.silent ? eng.bar : null;
       if (landing.size && (bar === null || (lastBar !== null && bar !== lastBar) || t - landingSince > 2.5)) land();
       lastBar = bar;
-      const toggle = (sp, on) => { if (on !== sp.on) { sp.on = on; sp.el.classList.toggle('on', on); } };
+      const toggle = (sp, on) => { if (on !== sp.on) { sp.on = on; sp.el.classList.toggle('on', on); if (!on) sp.offAt = t; } };
       const hitOn = (part, hit) => !!part.steps && t - hit.t < 0.13 && part.steps.includes(hit.step);
       for (const id of ['bd', 'sd', 'vox']) {
         const hit = eng.v[id].lastHit;
@@ -440,6 +443,22 @@ export function createCodeView(ids) {
       const slot = eng.tempo.locked && eng.bar !== null && !eng.silent ? ((eng.bar % 4) + 4) % 4 : -1, beat = eng.step === null ? -1 : eng.step >> 2;
       for (const id of ['bassline', 'chords']) {
         for (const sp of lines[id].spans) toggle(sp, sp.part.slots ? sp.part.slots.includes(slot) && (!sp.part.beats || sp.part.beats.includes(beat)) : hitOn(sp.part, eng.v.bass.lastHit));
+      }
+      // The lit boxes fade out on the clock (not a CSS transition: a take steps the clock, and a transition would not run): each token's --k,
+      // 1 while it plays then down to 0 over FADE, and each line's --wk (its brightest token) for the wash on its plate.
+      for (const id of LIT_LINES) {
+        const L = lines[id];
+        let lk = 0;
+        for (const sp of L.spans) {
+          const k = sp.on ? 1 : sp.offAt === undefined ? 0 : Math.max(0, 1 - (t - sp.offAt) / LIT_FADE) ** 2;
+          const q = Math.round(k * 50) / 50;
+          // (the class apart from --k: on the first frame after a token stops, k is still 1, and the fill must not show bare letters)
+          const f = !sp.on && q > 0;
+          if (f !== sp.f) { sp.f = f; sp.el.classList.toggle('fade', f); }
+          if (q !== sp.k) { sp.k = q; sp.el.style.setProperty('--k', q); }
+          if (q > lk) lk = q;
+        }
+        if (lk !== L.wk) { L.wk = lk; L.el.style.setProperty('--wk', lk); }
       }
     },
 

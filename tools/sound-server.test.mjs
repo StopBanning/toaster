@@ -42,6 +42,32 @@ test('a sound of a rebuilt song is served, with the headers strudel.cc needs; no
   } finally { await s.close(); }
 });
 
+// Another web page open in the browser could read a rebuilt song too (/buggin F25, Dec 13: a request with Origin https://evil.example got 200, the file
+// and access-control-allow-origin *; a missing folder 404, so a page could probe which songs you have). The sounds are for strudel.cc: a page from
+// anywhere else is refused, before the folder is looked at, and is told nothing it could read or use. A request with no Origin (the address typed
+// in, curl) is not a page reading across sites, and is served as before.
+test('only strudel.cc may read the sounds from a web page: another site is refused, its preflight too, and it cannot tell a song that is there from one that is not', async () => {
+  const s = await start(() => root, 0);
+  try {
+    const base = s.base(song), at = `http://localhost:${s.port}`;
+    const from = (origin, url, method = 'GET') => fetch(url, { method, headers: { Origin: origin } });
+    let r = await from('https://strudel.cc', base + 'kick.wav');
+    assert.equal(r.status, 200); assert.equal(await r.text(), 'RIFFkick');
+    assert.equal(r.headers.get('access-control-allow-origin'), 'https://strudel.cc'); assert.match(r.headers.get('vary') || '', /Origin/);
+    r = await from('https://strudel.cc', base + 'kick.wav', 'OPTIONS');
+    assert.equal(r.status, 204); assert.equal(r.headers.get('access-control-allow-private-network'), 'true');
+    for (const origin of ['https://evil.example', 'http://strudel.cc', 'https://strudel.cc.evil.example', 'https://evilstrudel.cc', 'null']) {
+      for (const url of [base + 'kick.wav', base + 'strudel.json', `${at}/Nobody%20rebuilt/kick.wav`]) {
+        r = await from(origin, url);
+        assert.equal(r.status, 403, origin + ' ' + url); assert.equal(await r.text(), '');
+        assert.equal(r.headers.get('access-control-allow-origin'), null, origin);
+      }
+      r = await from(origin, base + 'kick.wav', 'OPTIONS');
+      assert.equal(r.status, 403, origin); assert.equal(r.headers.get('access-control-allow-private-network'), null, origin);
+    }
+  } finally { await s.close(); }
+});
+
 test('the names a request may use', () => {
   assert.equal(fileFor('/songs', `/${encodeURIComponent(song)}/kick.wav`), path.join('/songs', song, 'kick.wav'));
   for (const bad of ['/a rebuilt/../x.wav', '/../x rebuilt/a.wav', '/x rebuilt/a/b/c.wav', '/x rebuilt/a.js', '/x/a.wav', '/%E0%A4%A rebuilt/a.wav', '/.. rebuilt/a.wav']) {

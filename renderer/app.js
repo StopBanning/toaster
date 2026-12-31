@@ -4,7 +4,7 @@ import { songTitle } from './rebuild.js';
 import { createAnimationDriver } from './dom-time.js';
 import { createEngine, NOTES, nowSec, ROLL_COLS } from './engine.js';
 import { createCodeHold, pauseKnown } from './codehold.js';
-import { buildLines, LINE_IDS, resetCodegen, strudelProgram, strudelLink, realArtist } from './codegen.js';
+import { buildLines, LINE_IDS, resetCodegen, strudelProgram, strudelLink, realArtist, oBassRhythm } from './codegen.js';
 import { createCodeView, nextCodeSetting } from './codeview.js';
 import { createKit } from './kit.js';
 import { createField, createTunnel, createPunchcard, createWebcam, rgbOf, bands, RAMP, GAME_SCREENS, setGameScreens, setGameCode } from './visuals.js';
@@ -91,8 +91,9 @@ const FIELD_VIS = ['spectrum', 'rain', 'scope']; // and the ones drawn as ASCII,
 const THEMES = ['bluescreen', 'blackscreen', 'terminal', 'pink', 'whitescreen', 'dynamic', 'softclub', 'fall2003']; // (kept by its place in this list: a new one goes last)
 const DROPS = ['xp takeover', 'y2k bug', 'blue screen', 'not responding', 'off'];
 // The camera's effects (K): none, just you over the visuals, slit-scan, datamosh, windows, glass,
-// dots, voxels.
-const CAM_FX = ['none', 'cut-out', 'slit-scan', 'datamosh', 'windows', 'glass', 'dots', 'voxels'];
+// dots, voxels, and three the music works (camlooks.js): thermal, pixel sort, nokia. (Kept by their place: a new one goes last.)
+const CAM_FX = ['none', 'cut-out', 'slit-scan', 'datamosh', 'windows', 'glass', 'dots', 'voxels', 'thermal', 'pixel sort', 'nokia'];
+const CAM_MUSIC = ['thermal', 'pixel sort', 'nokia'];
 // How strongly the ASCII background shows (A): a multiple of each theme's own strength (--field).
 const STRENGTHS = [['soft', 1], ['normal', 1.5], ['bold', 2.2]];
 
@@ -220,6 +221,7 @@ const state = {
   mini: false, // the mini player (W): a small window over everything else
   codeHidden: false, // Z: the code hidden, just the visuals (Toaster as a visualizer)
   stagedTypos: false, // optional theatrical typing mistakes, disabled in recordings
+  plainCode: false, // Z's last setting: the code without the colour boxes that light each sounding word (style.css .plain-code)
   beatHidden: false, // Z's middle setting: just the beat hidden, the drum lines and their grid (for music with no pulse)
   crt: false, // Y: an old screen over everything (see #tube in the CSS)
   look: 'off', // U: a look over the visuals and under the code (renderer/post.js)
@@ -263,7 +265,7 @@ let col = { bg: [5, 29, 181], fg: [255, 255, 255], ink: [2, 11, 69] };
 
 // The look you picked (background and its strength, blocks, orb, card, glass, theme, drop effect)
 // is remembered between launches. The camera always starts off.
-const SAVED = ['handPoints', 'perfectCopy', 'stagedTypos', 'hintsDone', 'keys', 'codeHidden', 'beatHidden', 'crt', 'look', 'strength', 'blocks', 'blockLook', 'gameScreens', 'orb', 'card', 'cardV', 'cardBig', 'glass', 'glassHands', 'theme', 'drop', 'syncTrim', 'camFx', 'calm', 'updates', 'mirror', 'playerBar', 'playerRec', 'worldLook', 'chromeCollage', 'spectroTheme', 'sceneryTheme', 'sceneryScene', 'spaghettiKind', 'radio', 'seenVersion', 'userScenes', 'radioStations', 'spotifyLinks', 'queueRepeat', 'queueShuffle', 'libCover', 'queueResume', 'recentAlbums', 'glassPlates', 'earthClip', 'patternKick', 'earthTour', 'beatOut'];
+const SAVED = ['handPoints', 'perfectCopy', 'stagedTypos', 'hintsDone', 'keys', 'codeHidden', 'beatHidden', 'plainCode', 'crt', 'look', 'strength', 'blocks', 'blockLook', 'gameScreens', 'orb', 'card', 'cardV', 'cardBig', 'glass', 'glassHands', 'theme', 'drop', 'syncTrim', 'camFx', 'calm', 'updates', 'mirror', 'playerBar', 'playerRec', 'worldLook', 'chromeCollage', 'spectroTheme', 'sceneryTheme', 'sceneryScene', 'spaghettiKind', 'radio', 'seenVersion', 'userScenes', 'radioStations', 'spotifyLinks', 'queueRepeat', 'queueShuffle', 'libCover', 'queueResume', 'recentAlbums', 'glassPlates', 'earthClip', 'patternKick', 'earthTour', 'beatOut'];
 function sceneDomains() {
   return { visual: VISUALS, theme: THEMES, blockLook: BLOCK_LOOKS, gameScreens: GAME_SCREENS,
     sceneryScene: ['auto', ...scenery.scenes], blocks: true, vertical: true, orb: true, libCover: COVER_LOOKS,
@@ -331,6 +333,7 @@ function loadSettings() {
   state.glass = state.glass === true;
   state.glassHands = state.glassHands === true;
   state.codeHidden = state.codeHidden === true;
+  state.plainCode = state.plainCode === true;
   state.beatHidden = state.beatHidden === true && !state.codeHidden;
   state.crt = state.crt === true;
   state.perfectCopy = state.perfectCopy === true;
@@ -445,6 +448,7 @@ function freshStart(top = false) {
 // auto gain) is on by default. On music it costs CPU and hurts: noise suppression squashes hats
 // and claps, auto gain flattens the dynamics.
 const onMac = () => document.documentElement.classList.contains('darwin');
+const onLinux = () => document.documentElement.classList.contains('linux');
 const RAW_AUDIO = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
 // An iPhone or iPad, in any browser (they all run on WebKit). An iPad's browser reports itself as a Mac
 // by default, but a Mac has no touch screen.
@@ -467,11 +471,11 @@ const audioSession = (type) => { try { if (navigator.audioSession && navigator.a
 async function useSystem() {
   const ticket = ++picking;
   await ac.resume();
-  const stream = await navigator.mediaDevices.getDisplayMedia({ audio: RAW_AUDIO, video: !onMac() });
+  const stream = await navigator.mediaDevices.getDisplayMedia({ audio: RAW_AUDIO, video: !onMac() && !onLinux() });
   const track = stream.getAudioTracks()[0];
   if (!track || outdated(ticket)) {
     stream.getTracks().forEach((t) => t.stop());
-    if (!track && !outdated(ticket)) throw new Error(onMac() ? 'macOS did not hand over any audio.' : 'Windows did not hand over any audio.');
+    if (!track && !outdated(ticket)) throw new Error(onMac() ? 'macOS did not hand over any audio.' : onLinux() ? 'Linux did not hand over any audio.' : 'Windows did not hand over any audio.');
     return;
   }
   await track.applyConstraints(RAW_AUDIO).catch(() => {}); // in case the first request was ignored
@@ -490,7 +494,7 @@ async function useYoutube(text) {
   const link = parseYoutubeLink(text);
   if (!link) throw new Error(NOT_A_LINK);
   if (link.error) throw new Error(link.error);
-  if (!window.nc?.youtubeOpen) throw new Error('A YouTube link plays in the Toaster app for Windows or Mac. In a browser, play the video in another tab and share that tab with its sound.');
+  if (!window.nc?.youtubeOpen) throw new Error('A YouTube link plays in the Toaster app for Windows, Mac or Linux. In a browser, play the video in another tab and share that tab with its sound.');
   const ticket = ++picking;
   audioSession('playback');
   await ac.resume();
@@ -776,7 +780,7 @@ async function useRadio(address) {
   try { url = new URL(address.trim()); } catch { /* not an address */ }
   if (!['http:', 'https:'].includes(url?.protocol)) throw new Error("That isn't a stream's address: paste one that starts with http:// or https://.");
   const label = url.host + url.pathname.replace(/\/$/, '');
-  const browser = desktopApp() ? '' : ` In a browser, a stream only plays if its server lets other sites play it, and an https page can't play an http stream: the Toaster app for Windows or Mac has neither limit (${$('b-star').href}).`;
+  const browser = desktopApp() ? '' : ` In a browser, a stream only plays if its server lets other sites play it, and an https page can't play an http stream: the Toaster app for Windows, Mac or Linux has neither limit (${$('b-star').href}).`;
   await playElement('radio', label, (a) => { a.crossOrigin = 'anonymous'; a.src = url.href; }).catch(() => {
     throw new Error(`Could not play ${label}. The station may be off the air, or this isn't the stream itself (MP3 or AAC) but the station's page or a .pls or .m3u playlist (open one of those in a text editor: the stream's address is in it).${browser}`);
   });
@@ -1126,6 +1130,7 @@ function kickVisuals(s) {
   field.kick(s); spiral.kick(s); wheel.kick(s); glass.kick(s); segcam.kick(s); takeover.kick(); y2k.kick();
   lens.kick(s, state.calm);
   handPoints.kick(s, state.calm);
+  cam.pulse(s); // (the camera's looks the music works: the nokia's backlight sits still with fewer flashes, camlooks.js)
   fire.kick(s, state.calm);
   if (VISUALS[state.visual] === 'arcs') arcs.kick(s, state.calm);
   portal.kick(s, state.calm);
@@ -1435,9 +1440,11 @@ function setOrb(on) {
 // Z: the code hidden, just the visuals, for Toaster as a visualizer; or (beat) just its beat hidden, the drum lines
 // and their grid, for music with no pulse (Z's middle setting: see nextCodeSetting). It's still written underneath,
 // so it shows again as it stands.
-function setCodeHidden(on, beat = false) {
+function setCodeHidden(on, beat = false, plain = state.plainCode) {
   state.codeHidden = on;
   state.beatHidden = !on && beat;
+  state.plainCode = plain;
+  document.body.classList.toggle('plain-code', state.plainCode);
   document.body.classList.toggle('nocode', on);
   document.body.classList.toggle('nobeat', state.beatHidden);
   footerKeys();
@@ -1445,7 +1452,8 @@ function setCodeHidden(on, beat = false) {
 }
 // what Z has done, and what it does next
 function codeSaid() {
-  return state.codeHidden ? `code hidden: ${K('code')} for all but the beat` : state.beatHidden ? `beat hidden: ${K('code')} shows it all` : 'code shown';
+  return state.codeHidden ? `code hidden: ${K('code')} for all but the beat` : state.beatHidden ? `beat hidden: ${K('code')} shows it all, without the colour boxes`
+    : state.plainCode ? `code without the colour boxes: ${K('code')} brings them back` : 'code shown';
 }
 
 // Y: the CRT, an old TV over everything (#tube and body.tube-on in the CSS; .crt is the drop effect's
@@ -1705,7 +1713,8 @@ function setGlass(on) {
 // K: the camera's effect. The cut-out puts you over the visuals (the camera layer above them,
 // see-through round you); glass (the portals' look, drawn by them over the whole picture, in
 // colour) makes you clear, the room bent through you; dots and voxels redraw the picture on layers
-// of their own; the others work on the picture as it is.
+// of their own; thermal, pixel sort and nokia redraw it on the camera's own layer in their own colours, worked by
+// the music; the others work on the picture as it is.
 // The camera button: filled while it's on, with its look past the plain one, and its effect (K)
 // if there is one.
 function camLabel() {
@@ -1719,6 +1728,7 @@ function setCamFx(i, say) {
   cam.setFx(CAM_FX[i]);
   if (CAM_FX[i] === 'windows') asciiCam.clear(); // (the camera as text shows in the windows instead)
   document.body.classList.toggle('cam-cut', CAM_FX[i] === 'cut-out');
+  document.body.classList.toggle('cam-own', CAM_MUSIC.includes(CAM_FX[i])); // (in their own colours, over the backgrounds: style.css)
   portal.glassFx = CAM_FX[i] === 'glass';
   if (CAM_FX[i] !== 'dots') dotCam.clear();
   if (CAM_FX[i] !== 'voxels') voxCam.clear();
@@ -1870,7 +1880,7 @@ function openInStrudel() {
   // (while the code is held after the engine has started over, the bass rhythm and the bar's phase are the ones held with it: the engine's are gone)
   const held = codeHold.holding ? codeHold.extra : null;
   const phase = held ? held.phase : ((eng.bar % 4) + 4) % 4;
-  const url = strudelLink(strudelProgram(texts, currentSong(), phase, held ? held.bass : eng.v?.bass?.shown));
+  const url = strudelLink(strudelProgram(texts, currentSong(), phase, held ? held.bass : oBassRhythm(eng)));
   openStrudelLink(url, false);
 }
 
@@ -1930,7 +1940,9 @@ function cameraTrouble(err) {
   if (name === 'NotAllowedError' || name === 'SecurityError') {
     return onMac()
       ? `The camera is blocked. In System Settings, Privacy & Security, Camera, allow Toaster (Electron, if this copy is running from source), then press ${K('cam')} again.`
-      : `The camera is blocked. In Windows Settings, Privacy, Camera, let desktop apps use the camera, then press ${K('cam')} again.`;
+      : onLinux()
+        ? `The camera is blocked. Allow Toaster to access your webcam in your desktop permissions, then press ${K('cam')} again.`
+        : `The camera is blocked. In Windows Settings, Privacy, Camera, let desktop apps use the camera, then press ${K('cam')} again.`;
   }
   if (name === 'NotReadableError' || name === 'AbortError') return `The camera is busy: another app (Zoom, Teams, OBS...) is probably using it. Close that and press ${K('cam')} again.`;
   return 'Camera: ' + (err?.message || err);
@@ -2077,6 +2089,20 @@ addEventListener('resize', sizeCard);
 
 // In the vertical layout the camera sits in the top part of the frame, and the ID card, while it's
 // on, in its place.
+// What the camera's looks the music works hear (camlooks.js): the loudness (the level in dB, and against the loudest
+// of late), the bass's level (30-160 Hz), a drop's first bars (full for 6 bars, gone over 2 more), the tempo, the
+// last bass hit, and Fewer flashes. The kicks come in by cam.pulse, from kickVisuals.
+const camBass = new Float32Array(6);
+function camMusic(t) {
+  const bar = 4 * (eng.tempo.P || 0.5), since = t - (eng.lastDrop ?? -99);
+  const db = Math.min(1, Math.max(0, (20 * Math.log10(eng.level || 1e-6) + 50) / 50)), rel = eng.loud > 1e-4 ? Math.min(1, (eng.level || 0) / eng.loud) : 0;
+  bands(eng, camBass, 30, 160);
+  return {
+    loud: eng.silent ? 0 : 0.55 * db + 0.45 * rel, bass: Math.max(...camBass),
+    drop: since < 0 ? 0 : since < 6 * bar ? 1 : Math.max(0, 1 - (since - 6 * bar) / (2 * bar)),
+    bpm: eng.tempo.locked ? eng.tempo.bpm : 110, bassAt: eng.lastBassHit?.t ?? null, calm: !!state.calm,
+  };
+}
 const camRect = () => (state.vertical ? { x: 0, y: 0, w: innerWidth, h: Math.round(innerHeight * 0.42) } : null);
 const camCovered = () => state.vertical && card.shown;
 
@@ -2480,7 +2506,7 @@ async function takeBegin() {
 // layout: the copy keeps the shape the recording began with)
 // (and the toggles and A's variants a scene doesn't hold: the orb, the card, hush, the drop effect, the CRT, the look, the worlds'
 // look, the chrome's collage, the noodles, the spectrogram's colours; applied in the copy by takeSetters)
-const TAKE_EXTRAS = ['orb', 'glass', 'card', 'cardV', 'cardBig', 'hushed', 'drop', 'crt', 'look', 'worldLook', 'chromeCollage', 'spaghettiKind', 'spectroTheme'];
+const TAKE_EXTRAS = ['orb', 'glass', 'card', 'cardV', 'cardBig', 'hushed', 'drop', 'crt', 'look', 'worldLook', 'chromeCollage', 'spaghettiKind', 'spectroTheme', 'plainCode'];
 const takeSetup = () => { const { vertical, ...rest } = currentSetup(); return { ...rest, ...Object.fromEntries(TAKE_EXTRAS.map((k) => [k, state[k]])) }; };
 function takeNote(t) {
   const now = JSON.stringify(takeSetup());
@@ -2619,7 +2645,7 @@ function codeTick(t) {
     const written = buildLines(eng, { song: currentSong(), source: state.label || 'nothing yet', hushed: state.hushed }, t);
     let shown = { lines: written, paused: false };
     if (holdOff()) codeHold.letGo();
-    else shown = codeHold.feed(t, written, { silent: eng.silent, lastSound: eng.lastSound, locked: eng.tempo.locked, extra: { bass: eng.v?.bass?.shown ? eng.v.bass.shown.slice() : null, phase: ((eng.bar % 4) + 4) % 4 } });
+    else shown = codeHold.feed(t, written, { silent: eng.silent, lastSound: eng.lastSound, locked: eng.tempo.locked, extra: { bass: oBassRhythm(eng)?.slice() ?? null, phase: ((eng.bar % 4) + 4) % 4 } });
     // (the word "paused" only where it is known: a file paused, the player saying so; or once the hold has gone on past a gap in a song)
     const word = shown.paused && codeHold.wordShown(t, pauseKnown({ source: state.source, el: state.el, winSong: state.winSong, winPlaying: state.winPlaying, stopped: state.stopped }));
     if (word !== codePaused) { codePaused = word; document.body.classList.toggle('code-paused', codePaused); }
@@ -2735,7 +2761,9 @@ function drawFrame(t) {
   { // (the code's plates darker over a pale Earth view: earth.js sampleLuma; the glass panes by how pale, eased so a clip's change of light is not a jump)
     { const ao = mode === 'arcs'; if (document.body.classList.contains('arcs-on') !== ao) document.body.classList.toggle('arcs-on', ao); } // (style.css: near-black code panels over the light)
     const br = mode === 'earth' && earth.bright; if (document.body.classList.contains('earth-bright') !== br) document.body.classList.toggle('earth-bright', br);
-    const want = mode === 'earth' ? Math.max(0, Math.min(1, (earth.luma - 0.11) / 0.11)) : mode === 'arcs' ? 1 : 0; // (the arcs: the panes tint hard, near-black, as the plates do: style.css body.arcs-on)
+    // (a light theme's text is dark, and most pictures under it are dark: its panes tint as hard as over a pale Earth)
+    const light = 0.299 * col.bg[0] + 0.587 * col.bg[1] + 0.114 * col.bg[2] > 128;
+    const want = light || mode === 'arcs' ? 1 : mode === 'earth' ? Math.max(0, Math.min(1, (earth.luma - 0.11) / 0.11)) : 0; // (the arcs: the panes tint hard, near-black, as the plates do: style.css body.arcs-on)
     paleEase += (want - paleEase) * 0.12; if (Math.abs(want - paleEase) < 0.004) paleEase = want;
     post.setPale(paleEase);
   }
@@ -2774,14 +2802,14 @@ function drawFrame(t) {
   if (blocksShown()) punch.setBackdrop(mode !== 'off');
   if (blocksShown()) punch.draw(t, eng, col, syncOffset(), mode === 'worlds' || mode === 'chrome' || mode === 'spaghetti', state.blockLook, currentSong()?.title, WIDGET ? 'widget' : state.mini, THEMES[state.theme] === 'pink' ? 'pink' : 'blue');
   if (card.shown) card.draw(t, eng, { song: currentSong(), source: state.label, frame: cam.frame, face: meshFace() || cam.face, art: songArt() }, col);
-  cam.draw(col, camRect(), { mask: tracker.mask, bar: eng.bar });
+  cam.draw(col, camRect(), { mask: tracker.mask, bar: eng.bar, t, music: CAM_MUSIC.includes(CAM_FX[state.camFx]) ? camMusic(t) : null });
   if (dotCamOn()) dotCam.draw(t, { video: cam.video, mask: tracker.mask, rect: camRect(), eng, mirror: cam.mirrored, offset: syncOffset() });
   if (voxCamOn()) voxCam.draw(t, { video: cam.video, mask: tracker.mask, rect: camRect(), eng, mirror: cam.mirrored, offset: syncOffset() });
   if (cam.on) {
     // (the face is looked for while the finger frame is open too: a wink changes its filter; and for
     // the portals' skull)
     const windows = CAM_FX[state.camFx] === 'windows';
-    tracker.update(cam.video, state.eyes || windows || takeover.active || lens.showing || portal.wantsFace, ['cut-out', 'dots', 'voxels'].includes(CAM_FX[state.camFx]) || portal.wantsCut);
+    tracker.update(cam.video, state.eyes || windows || takeover.active || lens.showing || portal.wantsFace || (onLinux() && card.shown), ['cut-out', 'dots', 'voxels', 'thermal'].includes(CAM_FX[state.camFx]) || portal.wantsCut);
     // tracking that couldn't start is said (once, and again if it gives up), so the hand effects
     // not working isn't a mystery
     const optionalTrouble = Object.entries(tracker.featureErrors).filter(([, err]) => err);
@@ -3019,7 +3047,7 @@ const ACTIONS = [
   { id: 'look', key: 'u', run: () => setLook(LOOKS[(LOOKS.indexOf(state.look) + 1) % LOOKS.length]) },
   { id: 'name', key: 'e', run: () => renameSong() },
   { id: 'hide', key: 'h', run: () => document.body.classList.toggle('clean') },
-  { id: 'code', key: 'z', run: () => { const next = nextCodeSetting(state); setCodeHidden(next.codeHidden, next.beatHidden); flashStatus(codeSaid()); } },
+  { id: 'code', key: 'z', run: () => { const next = nextCodeSetting(state); setCodeHidden(next.codeHidden, next.beatHidden, next.plainCode); flashStatus(codeSaid()); } },
   { id: 'full', key: 'f', run: () => window.nc?.toggleFullscreen() },
 ];
 // the footer's list of keys, in this order: [actions..., what it says]
@@ -3065,7 +3093,7 @@ const ROUNDS = {
     return { word: 'card', names: ['off', 'on', 'big'], at: !on ? 0 : state.cardBig ? 2 : 1,
       pick: (i) => { if (state.vertical) state.cardV = i > 0; else state.card = i > 0; state.cardBig = i === 2; applyCard(); saveSettings(); } };
   },
-  code: () => ({ word: 'the code', names: ['shown', 'hidden', 'all but the beat'], at: state.codeHidden ? 1 : state.beatHidden ? 2 : 0, pick: (i) => { setCodeHidden(i === 1, i === 2); flashStatus(codeSaid()); } }),
+  code: () => ({ word: 'the code', names: ['shown', 'hidden', 'all but the beat', 'no colour boxes'], at: state.codeHidden ? 1 : state.beatHidden ? 2 : state.plainCode ? 3 : 0, pick: (i) => { setCodeHidden(i === 1, i === 2, i === 3); flashStatus(codeSaid()); } }),
 };
 const strip = $('strip');
 let stripId = null, stripT = 0;
@@ -3169,10 +3197,10 @@ const paletteEntries = () => [
     aliases: look === 'game' ? ['handheld', 'game'] : [],
     run: () => { state.blockLook = look; setBlocks(true); flashStatus('code look: ' + look); },
   })),
-  // Z's three settings, by name
-  ...[['shown', false, false], ['hidden', true, false], ['the beat hidden', false, true]].map(([name, on, beat]) => ({
-    id: 'code:' + name, name: 'code: ' + name, aliases: beat ? ['drums', 'ambient', 'no beat'] : [],
-    run: () => { setCodeHidden(on, beat); flashStatus(codeSaid()); },
+  // Z's settings, by name
+  ...[['shown', false, false, false], ['hidden', true, false, false], ['the beat hidden', false, true, false], ['shown without the colour boxes', false, false, true]].map(([name, on, beat, plain]) => ({
+    id: 'code:' + name, name: 'code: ' + name, aliases: beat ? ['drums', 'ambient', 'no beat'] : plain ? ['lit code', 'highlight', 'quiet'] : [],
+    run: () => { setCodeHidden(on, beat, plain); flashStatus(codeSaid()); },
   })),
   ...GAME_SCREENS.map((screen) => ({
     id: 'screen:' + screen, name: 'handheld screens: ' + screenName(screen), aliases: screen === 'jp' ? ['japan', 'jp'] : [],
@@ -3284,6 +3312,7 @@ function osName() {
   if (/Windows/.test(ua)) return 'Windows';
   if (/Android/.test(ua)) return 'Android';
   if (/iPad|iPhone/.test(ua)) return 'iOS'; // (before Mac: an iPhone says "like Mac OS X")
+  if (/Linux/.test(ua)) return 'Linux';
   return /Mac/.test(ua) ? 'macOS' : 'other';
 }
 function browserName() {
@@ -3352,7 +3381,7 @@ function nextWhat() {
 }
 // (Z's word: what it does next, as the code is now)
 function codeNext() {
-  return state.codeHidden ? 'code, no beat' : state.beatHidden ? 'all the code' : 'hide code';
+  return state.codeHidden ? 'code, no beat' : state.beatHidden ? 'all the code' : state.plainCode ? 'colour boxes' : 'hide code';
 }
 function footerKeys() {
   const word = (f) => (f[0] === 'code' ? codeNext() : f[f.length - 1]);
@@ -3534,7 +3563,7 @@ const controls = createControls({
     look: () => state.look,
     name: () => state.manual?.title || '',
     hide: () => onoff(document.body.classList.contains('clean')),
-    code: () => ({ text: state.codeHidden ? 'on' : state.beatHidden ? 'just the beat' : 'off', on: state.codeHidden || state.beatHidden }),
+    code: () => ({ text: state.codeHidden ? 'on' : state.beatHidden ? 'just the beat' : state.plainCode ? 'no colour boxes' : 'off', on: state.codeHidden || state.beatHidden || state.plainCode }),
     full: () => onoff(document.fullscreenElement || document.webkitFullscreenElement),
   },
   can: {
@@ -3705,7 +3734,7 @@ if (!window.nc?.saveSong) {
   const x = document.querySelector('#help tr[data-act="export"]');   // (exporting works in the app, not in a browser)
   if (x) x.lastElementChild.textContent = 'export the song (in the app)';
 }
-$('b-rec').dataset.title = `Record a video of the window, with the sound, into ${onMac() ? 'Movies/Toaster' : 'Videos\\Toaster'}`;
+$('b-rec').dataset.title = `Record a video of the window, with the sound, into ${onMac() ? 'Movies/Toaster' : onLinux() ? 'Videos/Toaster' : 'Videos\\Toaster'}`;
 applyKeys();
 applyTheme();
 setVisual(state.visual);
@@ -3761,6 +3790,7 @@ const takeSetters = {
   card: (on) => { state.card = on; applyCard(); }, cardV: (on) => { state.cardV = on; applyCard(); }, cardBig: (on) => { state.cardBig = on; applyCard(); },
   drop: (i) => { state.drop = i; }, worldLook: (look) => { state.worldLook = look; worlds.setLook(look); },
   chromeCollage: (on) => { state.chromeCollage = on; }, spaghettiKind: (kind) => { state.spaghettiKind = kind; }, spectroTheme: (on) => { state.spectroTheme = on; },
+  plainCode: (on) => setCodeHidden(state.codeHidden, state.beatHidden, on),
 };
 const applySetup = (settings) => applyPreset({ name: 'take', settings }, { ...state, visual: VISUALS[state.visual], theme: THEMES[state.theme], codeHidden: state.beatHidden ? 'beat' : state.codeHidden }, takeSetters).catch(() => false);
 // (the look's own pieces ready, its shaders compiled and pictures loaded: drawn again and again at one moment of the clock till

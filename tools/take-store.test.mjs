@@ -129,6 +129,10 @@ test('what the page says a take was like is checked first: the known details onl
   // taps of tap tempo: from the run-up on (the copy hears it again), in time order with the changes; none before the sound
   const tapped = checkEnd({ duration: 12, changes: [{ t: 133, set: { blocks: true } }, { t: 101.5, tap: true }, { t: 99, tap: true }, { t: 132.25, tap: true }, { t: 102, tap: 'yes' }, { t: 132.5, drop: true }, { t: 98, drop: true }] }, m);
   assert.deepEqual(tapped.changes, [{ t: 101.5, tap: true }, { t: 132.25, tap: true }, { t: 132.5, drop: true }, { t: 133, set: { blocks: true } }], 'and D\'s drops, the same way (B5)');
+  // a file played on after a pause (app.js followPauses): the copy moves its grid on by the same gap (take-replay.js), so the
+  // pause is kept, from the run-up on, with a sane gap; a gap that isn't one is left out
+  const paused = checkEnd({ duration: 12, changes: [{ t: 133, set: { blocks: true } }, { t: 131.5, resume: 2.25 }, { t: 99, resume: 1 }, { t: 132, resume: -1 }, { t: 132.1, resume: 'x' }, { t: 101, resume: 4 }] }, m);
+  assert.deepEqual(paused.changes, [{ t: 101, resume: 4 }, { t: 131.5, resume: 2.25 }, { t: 133, set: { blocks: true } }], 'a pause and its gap are kept for the copy');
   assert.equal(checkEnd({ duration: 5 }, m).keep, false, 'kept only when said so');
   assert.throws(() => checkEnd({ duration: 0 }, m), { message: 'a perfect copy is made of recordings up to ten minutes long' });
   assert.throws(() => checkEnd({ duration: 601 }, m), { message: 'a perfect copy is made of recordings up to ten minutes long' });

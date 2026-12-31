@@ -4,6 +4,11 @@
 # MAC_SIGN_PASSWORD; tools/release/SIGNING.md), else ad hoc. Either way a Mac asks before its first start (see the README); the
 # identity is what keeps the Mac's answers (the keychain's Always Allow, the permissions) from one update to the next: an ad hoc
 # signature is new with every build, so every update looked like a new app.
+# Three jobs, as windows.yml has two, so that nothing which runs a dependency's code can write to the repository or reach the
+# signing identity (/buggin F20, Dec 13: npm ci and the packager ran in the one job that held both). The build (npm ci, the
+# packager) can only read the repository and keeps no token in its checkout. The signing runs no npm and no dependency: it signs,
+# checks and zips the apps the build made, keeps the zips, and only then starts the app for the screenshot. The release job has the
+# write permission and runs none of the repository's code, only GitHub's own CLI on the zips it takes from the signing's artifact.
 name: Mac build
 on:
   release:
@@ -11,7 +16,7 @@ on:
   push:
     branches: [mac-build]
 permissions:
-  contents: write
+  contents: read
 jobs:
   mac:
     # a release whose tag isn't vX.Y.Z (splitter-1 holds the voice splitter's model) is a file store, not a build
@@ -19,6 +24,8 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -27,6 +34,30 @@ jobs:
       - name: The voice splitter's model, from Toaster's own release, checked against its SHA-256
         run: node tools/fetch-splitter.mjs
       - run: npm run package:mac
+      - name: The apps, whole, for the signing
+        run: |
+          tar -cf mac-apps.tar dist/Toaster-darwin-arm64 dist/Toaster-darwin-x64 dist/Toaster-darwin-universal
+          ls -l mac-apps.tar
+      - uses: actions/upload-artifact@v6
+        with:
+          name: toaster-mac-apps
+          path: mac-apps.tar
+          retention-days: 1
+          if-no-files-found: error
+  sign:
+    needs: mac
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: toaster-mac-apps
+      - name: Unpack the apps
+        run: |
+          tar -xf mac-apps.tar
+          rm mac-apps.tar
       - name: Sign it (Toaster's own identity, else ad hoc), check it, zip it
         env:
           MAC_SIGN_P12: ${{ secrets.MAC_SIGN_P12 }}
@@ -44,6 +75,12 @@ jobs:
             ditto -c -k --sequesterRsrc --keepParent "$APP" "Toaster-$V-mac-$ARCH.zip"
             ls -l "Toaster-$V-mac-$ARCH.zip"
           done
+      # (kept before the app runs: the dependencies inside it run when it starts, and the zips are already in the artifact by then)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: toaster-mac
+          path: Toaster-*-mac-*.zip
+          if-no-files-found: error
       - name: Start it, and a screenshot 25 s in
         run: |
           open dist/Toaster-darwin-universal/Toaster.app --args --use-mock-keychain --user-data-dir="$RUNNER_TEMP/toaster-smoke"
@@ -53,24 +90,29 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: toaster-mac
-          path: |
-            Toaster-*-mac-*.zip
-            shot.png
+          name: toaster-mac-shot
+          path: shot.png
           if-no-files-found: ignore
-      - name: Onto the release
-        if: github.event_name == 'release'
+  release:
+    needs: sign
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v6
+        with:
+          name: toaster-mac
+      - name: Onto the release, then check GitHub's digest of each zip
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" Toaster-*-mac-*.zip --clobber
-          gh api "repos/${{ github.repository }}/releases/tags/${{ github.event.release.tag_name }}" > release.json
-          node - <<'NODE'
-          const { assets } = require('./release.json');
-          const v = require('./package.json').version;
-          for (const arch of ['arm64', 'x64', 'universal']) {
-            const name = `Toaster-${v}-mac-${arch}.zip`;
-            const asset = assets.find((a) => a.name === name);
-            if (!/^sha256:[0-9a-f]{64}$/.test(asset?.digest || '')) throw new Error(`No GitHub SHA-256 digest for ${name}`);
-          }
-          NODE
+          gh release upload "$RELEASE_TAG" Toaster-*-mac-*.zip --clobber
+          for ARCH in arm64 x64 universal; do
+            ZIP=$(ls Toaster-*-mac-"$ARCH".zip)
+            DIGEST=$(gh api "repos/$GH_REPO/releases/tags/$RELEASE_TAG" --jq ".assets[] | select(.name == \"$ZIP\") | .digest")
+            if ! [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then echo "No GitHub SHA-256 digest for $ZIP"; exit 1; fi
+          done
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}

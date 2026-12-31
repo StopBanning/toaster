@@ -132,12 +132,13 @@ function player() {
       const dry = dryRunner();
       playerSent = dry.sent;
       playerControl = createPlayerControl({ run: dry.run, open: dry.open });
-    } else playerControl = createPlayerControl({ open: (uri) => shell.openExternal(uri) }); // (open: a pasted Spotify link, off a Mac)
+    } else playerControl = createPlayerControl({ open: (uri) => shell.openExternal(uri), mprisTarget: () => lastMprisBus }); // (open: a pasted Spotify link, off a Mac)
   }
   return playerControl;
 }
 
 const mac = process.platform === 'darwin';
+const linux = process.platform === 'linux';
 
 // Copies run from source for testing (the checks, the release smoke, a bench driven over the
 // debugging port) can keep apart from the copy you're using: --user-data-dir=<folder> (or
@@ -192,6 +193,7 @@ let win = null;
 let takeKit = null, takeDrop = () => {}; // the perfect take's store and render, once first needed, and its stop (see setUpIpc)
 let nowPlayingProc = null, nowPlayingTimer = null, nowPlayingDelay = 2000, quitting = false;
 let lastNowPlaying = null;
+let lastMprisBus = null;
 let normalBounds = null;
 let miniFrom = null, miniBounds = {}; // the window before the mini player, and where the mini one was (each shape's own)
 let widget = null, widgetAt = null; // the desktop handheld (W with the handheld on), and where it was last put
@@ -220,6 +222,11 @@ const features = app.commandLine.getSwitchValue('enable-features');
 // memory, and a page loaded from a file is never cross-origin isolated: with it, 30 s of song splits in 6 s here, without in 12.
 // An experiment on this branch: before it merges, weigh it against serving the page with the two isolation headers instead)
 app.commandLine.appendSwitch('enable-features', [features, 'ANGLEPerContextBlobCache', 'SharedArrayBuffer'].filter(Boolean).join(','));
+// On Linux, use Wayland natively when a Wayland session is active and fall back to X11 otherwise,
+// unless the user explicitly passed an ozone switch or ELECTRON_OZONE_PLATFORM_HINT.
+if (linux && !app.commandLine.hasSwitch('ozone-platform') && !app.commandLine.hasSwitch('ozone-platform-hint') && !process.env.ELECTRON_OZONE_PLATFORM_HINT) {
+  app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+}
 
 function createWindow() {
   // Windows draws its caption buttons on the right (the overlay). macOS draws the traffic
@@ -237,7 +244,7 @@ function createWindow() {
     backgroundColor: '#051db5',
     autoHideMenuBar: true,
     ...frame,
-    icon: path.join(__dirname, 'build', mac ? 'icon.png' : 'icon.ico'),
+    icon: path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -301,15 +308,15 @@ function setUpCapture() {
     try {
       const frame = youtube.take();
       if (frame) {
-        callback(captureAnswer({ armed: true, frame, mac }));
+        callback(captureAnswer({ armed: true, frame, mac, linux }));
         return;
       }
-      if (mac) {
-        callback(captureAnswer({ mac }));
+      if (mac || linux) {
+        callback(captureAnswer({ mac, linux }));
         return;
       }
       const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } });
-      callback(captureAnswer({ mac, screen: sources[0] }));
+      callback(captureAnswer({ mac, linux, screen: sources[0] }));
     } catch (err) {
       console.error('capture failed', err);
       callback({});
@@ -326,6 +333,7 @@ function setUpCapture() {
 }
 
 // Windows: helpers/*.ps1. Mac: helpers/mac/bin, compiled Swift (see helpers/mac/build.sh).
+// Linux: helpers/linux/*.cjs, run via Electron's bundled Node runtime (ELECTRON_RUN_AS_NODE=1).
 // Same protocol either way: JSON lines on stdout, and for faces a grey frame per line on stdin.
 function spawnHelper(name) {
   let file;
@@ -341,6 +349,11 @@ function spawnHelper(name) {
     file = path.join(__dirname, 'helpers', 'mac', 'bin', name).replace('app.asar', 'app.asar.unpacked');
     cmd = file;
     args = [];
+  } else if (linux) {
+    file = path.join(__dirname, 'helpers', 'linux', `${name}.cjs`).replace('app.asar', 'app.asar.unpacked');
+    cmd = process.execPath;
+    args = [file];
+    opts.env = { ...process.env, ELECTRON_RUN_AS_NODE: '1', TOASTER_PID: String(process.pid) };
   } else {
     return null;
   }
@@ -411,7 +424,34 @@ function startNowPlaying() {
       buffer = buffer.slice(nl + 1);
       if (!line) continue;
       try {
-        helperReading = JSON.parse(line);
+        const raw = JSON.parse(line);
+        if (linux) {
+          lastMprisBus = typeof raw.bus === 'string' ? raw.bus : null;
+          const { bus: _bus, cover, ...clean } = raw;
+          helperReading = clean;
+          if (!clean.art && typeof cover === 'string' && cover) {
+            const forKey = `${clean.app || ''}|${clean.title || ''}|${clean.artist || ''}|${cover}`;
+            if (askedCover.url === cover && askedCover.art) {
+              sendNowPlaying({ ...clean, art: askedCover.art });
+            } else {
+              sendNowPlaying(clean);
+              if (askedCover.url !== cover) {
+                askedCover = { url: cover, art: null };
+                spotifyCover(cover).then((art) => {
+                  if (askedCover.url !== cover) return;
+                  askedCover.art = art;
+                  const cur = helperReading;
+                  if (art && cur && `${cur.app || ''}|${cur.title || ''}|${cur.artist || ''}|${cover}` === forKey) {
+                    sendNowPlaying({ ...cur, art });
+                  }
+                }).catch(() => {});
+              }
+            }
+            continue;
+          }
+        } else {
+          helperReading = raw;
+        }
         if (mac && !helperReading.title && askedReading) continue; // (the system's list says nothing: the players' own answer stands)
         sendNowPlaying(helperReading);
       } catch { /* ignore partial or odd lines */ }
@@ -547,6 +587,18 @@ function spotify() {
 const spotifyCover = (url) => require('./helpers/spotify.cjs').fetchCover(url, { fetch: spotify().fetch });
 const plainObject = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}); // (what the page sends for a request is checked by the helper, which wants an object)
 
+let linuxDistro = null;
+function osLabel() {
+  if (!linux) return `${os.version()} ${os.release().split('.').pop()}`;
+  if (linuxDistro === null) {
+    try {
+      const m = /^PRETTY_NAME=(?:"([^"]+)"|'([^']+)'|(.+))$/m.exec(fs.readFileSync('/etc/os-release', 'utf8'));
+      linuxDistro = (m?.[1] || m?.[2] || m?.[3] || 'Linux').trim();
+    } catch { linuxDistro = 'Linux'; }
+  }
+  return `${linuxDistro} ${os.release().split('-')[0]}`;
+}
+
 let soundServer = null; // (a promise of the rebuilt songs' sound server, started the first time it's needed: helpers/sound-server.cjs)
 function setUpIpc() {
   // (and started now, where a rebuilt song may have been saved before: its code finds its sounds as soon as Toaster is open)
@@ -555,7 +607,7 @@ function setUpIpc() {
     const d = screen.getPrimaryDisplay();
     const cpus = os.cpus();
     return {
-      os: `${os.version()} ${os.release().split('.').pop()}`,
+      os: osLabel(),
       cpu: cpus[0]?.model?.replace(/\s+/g, ' ').trim() || 'cpu',
       threads: cpus.length,
       ramGB: os.totalmem() / 2 ** 30,
@@ -652,7 +704,7 @@ function setUpIpc() {
       widget = new BrowserWindow({
         x: at.x, y: at.y, width: w, height: h, frame: false, transparent: true, resizable: false, maximizable: false,
         fullscreenable: false, hasShadow: false, alwaysOnTop: true, show: false, title: 'Toaster', backgroundColor: '#00000000',
-        icon: path.join(__dirname, 'build', mac ? 'icon.png' : 'icon.ico'),
+        icon: path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png'),
         webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, backgroundThrottling: false },
       });
       widget.setAlwaysOnTop(true, 'floating');
@@ -745,7 +797,8 @@ function setUpIpc() {
   // One grey frame (w x h bytes) in, its face boxes out. Starts the helper on first use.
   ipcMain.handle('faces:find', (_e, w, h, pixels) => new Promise((resolve) => {
     if (!faceProc) startFaces();
-    if (!faceProc || faceWaiting.length >= 2) { resolve({ faces: [], busy: true }); return; }
+    if (!faceProc) { resolve({ faces: [], unsupported: true }); return; }
+    if (faceWaiting.length >= 2) { resolve({ faces: [], busy: true }); return; }
     faceWaiting.push(resolve);
     faceProc.stdin.write(`${w} ${h} ${Buffer.from(pixels).toString('base64')}\n`);
   }));
@@ -1046,7 +1099,7 @@ app.whenReady().then(() => {
   if (mac) askTimer = setTimeout(askPlayers, 2500);
 });
 
-app.on('before-quit', () => { quitting = true; clearTimeout(nowPlayingTimer); clearTimeout(askTimer); });
+app.on('before-quit', () => { quitting = true; clearTimeout(nowPlayingTimer); clearTimeout(askTimer); nowPlayingProc?.kill(); stopFaces(); });
 app.on('window-all-closed', () => {
   quitting = true;
   clearTimeout(nowPlayingTimer);

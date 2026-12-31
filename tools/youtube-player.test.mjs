@@ -16,6 +16,7 @@ test('the handler\'s choice of frame: a link\'s player gets sound AND picture fr
   assert.equal(a.enableLocalEcho, true, 'heard as it plays');
   assert.deepEqual(captureAnswer({ armed: true, frame, mac: false, screen: 'S' }), { video: frame, audio: frame, enableLocalEcho: true }, 'the same on Windows');
   assert.deepEqual(captureAnswer({ mac: true }), { audio: 'loopback' });
+  assert.deepEqual(captureAnswer({ linux: true }), { audio: 'loopback' });
   assert.deepEqual(captureAnswer({ mac: false, screen: 'S' }), { video: 'S', audio: 'loopback' });
   assert.deepEqual(captureAnswer({ armed: true, frame: null, mac: true }), { audio: 'loopback' }, 'armed with no window: the system audio, never nothing');
   assert.deepEqual(captureAnswer({ armed: false, frame, mac: true }), { audio: 'loopback' }, 'not asked for by a link: the frame is not given away');

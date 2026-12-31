@@ -14,10 +14,10 @@ const START_WAIT = 25 * 1000; // (a video that has not started playing by then: 
 const isVideoId = (id) => typeof id === 'string' && VIDEO_ID.test(id);
 
 // What main.js's setDisplayMediaRequestHandler answers: the player's frame for sound and picture when a YouTube link asked for it (armed: once),
-// otherwise the machine's loopback as before (macOS: sound alone; Windows: on a screen source).
-function captureAnswer({ armed, frame, mac, screen }) {
+// otherwise the machine's loopback as before (macOS & Linux: sound alone; Windows: on a screen source).
+function captureAnswer({ armed, frame, mac, linux, screen }) {
   if (armed && frame) return { video: frame, audio: frame, enableLocalEcho: true };
-  if (mac) return { audio: 'loopback' };
+  if (mac || linux) return { audio: 'loopback' };
   return { video: screen, audio: 'loopback' };
 }
 

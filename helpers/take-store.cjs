@@ -147,7 +147,7 @@ function checkMeta(m) {
   return { css: { width: css.width, height: css.height }, dpr, fps, sampleRate, channels, soundAt, t0, runup, seed, source: text(m.source, 32), label: text(m.label, 200), storage, vertical: m.vertical === true, mini: m.mini === true, song, art, autoScene, autoSceneAt };
 }
 // ...and what it says at the end: how long it was, what changed on the way (a time and the settings, plain values; or a tap
-// of tap tempo, or D's drop, from the run-up on), whether the recording was kept (a take whose recording was lost is dropped, not drawn).
+// of tap tempo, D's drop, or a file played on after a pause, from the run-up on), whether the recording was kept (a take whose recording was lost is dropped, not drawn).
 function checkEnd(e, meta) {
   // (ten minutes at most: the render holds the whole take's sound, one channel, while it draws)
   if (!e || typeof e !== 'object' || !num(e.duration, 0.1, 600)) throw new Error('a perfect copy is made of recordings up to ten minutes long');
@@ -157,6 +157,8 @@ function checkEnd(e, meta) {
   const kept = changes.flatMap((c) => {
     if (c?.tap === true && num(c.t, meta.soundAt, end)) return [{ t: c.t, tap: true }];
     if (c?.drop === true && num(c.t, meta.soundAt, end)) return [{ t: c.t, drop: true }];
+    // (a file played on after a pause: its gap, for the copy's grid to move on by it, as the live one did: take-replay.js)
+    if (c && num(c.t, meta.soundAt, end) && typeof c.resume === 'number' && c.resume > 0 && c.resume <= 86400) return [{ t: c.t, resume: c.resume }];
     if (c && num(c.t, meta.t0 - 1, end) && c.set && typeof c.set === 'object' && Object.values(c.set).every(plain))
       return [{ t: c.t, set: Object.fromEntries(Object.entries(c.set).slice(0, 32).map(([k, v]) => [String(k).slice(0, 40), typeof v === 'string' ? v.slice(0, 64) : v])) }];
     return [];

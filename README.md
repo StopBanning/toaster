@@ -68,7 +68,7 @@ Press **C** for the camera, and Toaster watches your hands (with Google's MediaP
   first, then x-ray, glass, a kaleidoscope, a time tunnel and more. Pull your hands apart and it grows; spread them wide and it
   fills the picture, with you cut out in front of it.
 - **Hand signs.** ✌️ for the next theme, 👍 to start or stop recording, ✊ to hush, 🖐 to come back.
-- **Camera effects.** **K** cuts you out over the visuals, or turns you into dots, voxels or glass.
+- **Camera effects.** **K** cuts you out over the visuals, or turns you into dots, voxels or glass; three looks play along with the song: a heat camera that runs hotter as it gets louder, a pixel sort that smears on the drop, and an old phone's screen whose backlight flashes on the kick.
 
 Keep your hands a little inside the edges of the picture: the tracker loses a hand that's half out of it.
 
@@ -110,7 +110,7 @@ to read, edit and send yourself. The full detail of every key and every backgrou
 | P | code look: dominoes, the handheld rhythm game, punchcard, none |
 | R | over the picture: the orb, the glass blob, both, none |
 | C | camera: behind the code, big eyes, ASCII, off |
-| K | camera effect: cut-out, slit-scan, datamosh, windows, glass, dots, voxels |
+| K | camera effect: cut-out, slit-scan, datamosh, windows, glass, dots, voxels, thermal, pixel sort, nokia |
 | D | the drop, now |
 | B | drop effect: XP takeover, the y2k bug, blue screen, not responding, off |
 | T | theme: bluescreen, blackscreen, terminal, pink, whitescreen, dynamic (the cover's colours), softclub, fall2003 |
@@ -221,8 +221,8 @@ by Google's MediaPipe, both running on your machine. Nothing is uploaded. For a 
 ten minutes of what it heard in memory only, never in a file, and it is gone when you quit; when you press X, Spotify's
 open-source Basic Pitch model listens to that stretch and Meta's open-source Demucs model takes it apart, both on your
 machine. While Toaster is open it serves the rebuilt songs' sounds to strudel.cc from your own computer (`localhost`,
-port 47283: only the `.wav` files and the `strudel.json` list at the top of a song's folder, and nothing outside your
-computer can reach it). It goes online only for these:
+port 47283: only the `.wav` files of a song's folder and its `voice` folder, and the `strudel.json` list, only to
+strudel.cc's pages, and nothing outside your computer can reach it). It goes online only for these:
 
 - **Updates and stars:** GitHub, when it starts, to see whether there's a newer Toaster (turn that off in the help,
   under Updates), and for the project's star count on the header's star button (asked at most every ten minutes).
@@ -254,12 +254,14 @@ With Node.js (it's built with Node 24):
 npm install
 npm start          # run it
 npm run dev        # run it with a debugging port (9333) for tools/cdp.mjs and tools/checks.js
-npm run package    # build for the OS you're on: dist/Toaster-win32-x64, or dist/Toaster-darwin-universal
+npm run package    # build for the OS you're on: dist/Toaster-win32-x64, dist/Toaster-darwin-universal, or dist/Toaster-linux-x64
 ```
 
 On a Mac, `npm start` compiles the Swift helpers (now playing, and faces) the first time, with Xcode's command line
-tools. `npm run package:win` and `npm run package:mac` build the other OS's app; the Mac app has to be built on a Mac.
-Each release's Mac app is built on GitHub's Macs (.github/workflows/mac.yml), signed ad hoc.
+tools. On Linux, system audio loopback uses PipeWire/PulseAudio, now playing and player-bar transport use D-Bus MPRIS2
+(`gdbus`), and face tracking uses the bundled MediaPipe model. `npm run package:win`, `npm run package:mac`, and
+`npm run package:linux` build for each OS; the Mac app has to be built on a Mac. Each release's Mac app is built on
+GitHub's Macs (.github/workflows/mac.yml), signed ad hoc.
 
 How it works inside, and the test songs it's checked against: [docs/how-it-works.md](docs/how-it-works.md).
 
@@ -284,5 +286,8 @@ Toaster is MIT licensed ([LICENSE](LICENSE)). It uses Google's MediaPipe (Apache
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) lists everything it uses and the artists whose looks it's after. The
 code it writes is [Strudel](https://strudel.cc). Toaster is an independent project, not made by or affiliated with the
 Strudel project.
+
+Also from me: [Wilco](https://github.com/StopBanning/wilco), hands-free voice control for the Mac, and
+[Larynx](https://github.com/StopBanning/larynx), offline dictation for the Mac. Both free and MIT.
 
 If Toaster made you smile, a star helps more people find it.

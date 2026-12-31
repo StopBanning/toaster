@@ -4,6 +4,16 @@
 // it's shown once, in a "toaster updated" box (what came in since the version last opened); the
 // help keeps the last few versions' at its top.
 export const NEWS = [
+  { version: '0.5.15', items: [
+    { act: 'code', text: "the word that is sounding now fills with a box in its line's colour and fades over about a beat; a fourth setting shows the code without the boxes, and with Fewer flashes on there are none" },
+    { key: 'the code', text: "on the light themes (whitescreen, softclub) the glass behind the code is pale now, so the dark text no longer sits on dark pictures" },
+    { act: 'camfx', text: "three new camera looks the music drives: thermal (a heat camera that glows hotter as the song gets louder), pixel sort (the picture smears into streaks on each kick and bass hit) and nokia (an old green phone screen that flashes on the kick)" },
+    { act: 'rec', text: "a perfect copy of a recording stays in step when the file was paused and played again during it" },
+    { act: 'export', text: "X no longer freezes Toaster after a long stretch at one tempo, and a song that really runs at 160 to 200 bpm is no longer rebuilt on half its grid, which lost every other 16th" },
+    { act: 'strudel', text: "a riff bass line goes to strudel.cc as the screen writes it" },
+    { act: 'strudel', text: "the rebuilt songs' sounds can be read only by strudel.cc's pages now, not by any web page you have open" },
+    { key: 'security', text: "Electron 44.12.2 underneath, with its security fixes" },
+  ] },
   { version: '0.5.14', items: [
     { act: 'source', text: "in the app, paste a YouTube link into the start sheet or Ctrl+K and Toaster listens to it, played in YouTube's own small player window: it takes only what that player plays (no download), closing the window ends it, and when YouTube refuses a video it says why and how to share a browser tab's sound instead" },
     { key: 'Ctrl+K', text: "in the app, \"hear\" switches between the song and Toaster's version of it (the code on screen, played with Toaster's own sounds: a rough sketch, not a copy); the pill under the header does the same, on a phone too. It can turn down only a sound Toaster plays itself (a file, the radio, the demo): for another app, a browser tab, the mic or YouTube it says why not, and early in a song it says nothing is written yet" },

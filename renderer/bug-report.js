@@ -10,7 +10,7 @@ export const ISSUE_BASE = 'https://github.com/StopBanning/toaster/issues/new';
 export const ISSUE_LIMIT = 7500; // characters in the whole link, well under what GitHub takes
 
 export function scrubPaths(text) {
-  return String(text).replace(/[A-Z]:\\Users\\[^\\/\s]+/gi, '~').replace(/\/Users\/[^/\s]+/g, '~');
+  return String(text).replace(/[A-Z]:\\Users\\[^\\/\s]+/gi, '~').replace(/\/(?:Users|home)\/[^/\s]+/g, '~');
 }
 
 const ERROR_NAMES = new Set(['Error', 'TypeError', 'RangeError', 'SyntaxError', 'NotAllowedError', 'NotReadableError',
